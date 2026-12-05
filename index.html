@@ -6849,21 +6849,27 @@ brainIndex();
   function isFullyLoaded(s) {
     var q = W.quotes[s];
     if (!q || q.err || q.price == null) return false;
-    if (/cached/.test(q.src || "")) return false;   /* a saved price from an earlier session is not a live load */
+    if (/cached/.test(q.src || "") && !marketClosedFor(s)) return false;   /* a saved price is only final while its market is shut */
     try { return tgBars(s).length >= 21; } catch (e) { return false; }
   }
+  /* blocked: no source can price it right now (paused, or the daily allowance is used up). It waits for the source to reopen and is shown apart */
+  function isBlocked(s) {
+    var q = W.quotes[s];
+    return !!(q && q.err && q.price == null && /paused|out of allowance|no key|not set up/i.test(q.err));
+  }
   function checkCounter() {
-    var total = 0, done = 0, loaded = 0, D = getDay();
+    var total = 0, done = 0, loaded = 0, blocked = 0, D = getDay();
     allGroups().forEach(function (g) {
       g.items.forEach(function (it) {
         var s = it[1];
         if (!s) return;
+        if (isBlocked(s)) { blocked++; return; }
         total++;
         if (D.checked[s]) done++;
         if (isFullyLoaded(s)) loaded++;
       });
     });
-    return { done: done, total: total, loaded: loaded };
+    return { done: done, total: total, loaded: loaded, blocked: blocked };
   }
   function checkAllNow() { try { confirmedTrades(null); } catch (e) { (window.logErr || function () {})("check all", e); } try { renderNow(); } catch (e) {} try { updateCheckCounter(); } catch (e) {} W.force = true; refreshAll(allSymbolsList()); }   /* v439: one failing step no longer stops the counter or the refresh */
   /* CHECK AGAIN: clears today's checked marks, so the counter starts from 0 and every instrument (all 939) is checked again */
@@ -6897,7 +6903,7 @@ brainIndex();
       var c = checkCounter(), n = document.getElementById("cc-n");
       if (n) n.textContent = c.done + "/" + c.total;
       var nl = document.getElementById("cc-l");
-      if (nl) nl.textContent = c.loaded + "/" + c.total;
+      if (nl) nl.textContent = c.loaded + "/" + c.total + (c.blocked ? "  (" + c.blocked + " waiting for a source)" : "");
       flushDay();
     } catch (e) {}
   }
@@ -14833,7 +14839,9 @@ brainIndex();
   }
   setInterval(saFxTabPlace, 1000); setTimeout(saFxTabPlace, 700);
   setTimeout(function () { try { ssScan(); } catch (e) {} }, 3000);
-  setInterval(function () { try { ssScan(); } catch (e) {} }, 6000);
+  /* v476: the full scan of every instrument ran every 6 seconds and froze the phone on the Analysis page.
+     It now runs once a minute, and only when the page is visible and no refresh is running. */
+  setInterval(function () { if (document.hidden || W.running) return; try { ssScan(); } catch (e) {} }, 60000);
   window.__saCached = function (s) { return saCached(s); };
   function saCached(s) {
     var now = Date.now(), q = W.quotes[s] || {}, hb = (W.hist && W.hist[s] && W.hist[s].daily) || [], ld = (W.liveD && W.liveD[s]) || [];
