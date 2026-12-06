@@ -67,7 +67,7 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
 (function () {
   var realFetch = window.fetch.bind(window);
   var KEYS_KEY = "stark_keys_v2", SYNC_KEY = "stark_sync_v2";
-  var ENV_NAMES = ["FINAGE_API_KEY","GROQ_API_KEY","GROQ_MODEL","GROQ_VISION_MODEL","FINNHUB_API_KEY","TWELVEDATA_API_KEY","EODHD_API_KEY","ALPACA_KEY_ID","ALPACA_SECRET_KEY","ALPHAVANTAGE_API_KEY","TICKER_API_KEY","METAAPI_TOKEN","METAAPI_ACCOUNT_ID","METAAPI_REGION","STOOQ_APIKEY","TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_ID","TELEGRAM_WEBHOOK_SECRET","NOTIFY_TOKEN_2"];
+  var ENV_NAMES = ["FINAGE_API_KEY","GROQ_API_KEY","ANTHROPIC_API_KEY","CLAUDE_MODEL","GROQ_MODEL","GROQ_VISION_MODEL","FINNHUB_API_KEY","TWELVEDATA_API_KEY","EODHD_API_KEY","ALPACA_KEY_ID","ALPACA_SECRET_KEY","ALPHAVANTAGE_API_KEY","TICKER_API_KEY","METAAPI_TOKEN","METAAPI_ACCOUNT_ID","METAAPI_REGION","STOOQ_APIKEY","TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_ID","TELEGRAM_WEBHOOK_SECRET","NOTIFY_TOKEN_2"];
   function loadKeys() { try { return JSON.parse(localStorage.getItem(KEYS_KEY) || "{}") || {}; } catch (e) { return {}; } }
   function saveKeys(k) { localStorage.setItem(KEYS_KEY, JSON.stringify(k)); }
   function loadSync() { try { return Object.assign({ updateUrl: "", version: "", lastCheck: 0, lastError: "", pendingVersion: "" }, JSON.parse(localStorage.getItem(SYNC_KEY) || "{}")); } catch (e) { return { updateUrl: "", version: "", lastCheck: 0, lastError: "", pendingVersion: "" }; } }
@@ -132,9 +132,49 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
       return String(t).trim();
     }); });
   }
+  function claudeCall(k, messages, maxTokens) {
+    var system = "", out = [];
+    (messages || []).forEach(function (x) {
+      var text = typeof x.content === "string" ? x.content : JSON.stringify(x.content);
+      if (x.role === "system") { system += (system ? "\n\n" : "") + text; return; }
+      var role = x.role === "assistant" ? "assistant" : "user";
+      if (out.length && out[out.length - 1].role === role) out[out.length - 1].content += "\n" + text;
+      else out.push({ role: role, content: text });
+    });
+    if (!out.length || out[0].role !== "user") out.unshift({ role: "user", content: "Hello" });
+    return claudeSend(k, system, out, maxTokens);
+  }
+  function claudeSend(k, system, messages, maxTokens) {
+    var body = { model: k.CLAUDE_MODEL || "claude-haiku-4-5", max_tokens: maxTokens || 700, temperature: 0.3, messages: messages };
+    if (system) body.system = system;
+    return realFetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": k.ANTHROPIC_API_KEY,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+      if (!r.ok) throw new Error((j.error && j.error.message) || ("Claude answered " + r.status));
+      var t = (j.content || []).filter(function (c) { return c.type === "text"; }).map(function (c) { return c.text; }).join("").trim();
+      if (!t) throw new Error("Claude sent an empty answer");
+      return t;
+    }); });
+  }
   function chat(init) {
     if (locked()) return jres(401, { error: "The app is locked" });
     var k = loadKeys();
+    if (k.ANTHROPIC_API_KEY) {
+      var cmsgs = parse(init).messages || [];
+      return claudeCall(k, cmsgs, 700)
+        .then(function (t) { return jres(200, { reply: t, answer: t }); }, function (e) {
+          if (!k.GROQ_API_KEY) return jres(500, { error: e.message });
+          return groq(k, k.GROQ_MODEL || "llama-3.3-70b-versatile", cmsgs, 700)
+            .then(function (t) { return jres(200, { reply: t, answer: t }); }, function (e2) { return jres(500, { error: e.message + " | fallback: " + e2.message }); });
+        });
+    }
     if (!k.GROQ_API_KEY) return jres(500, { error: "Friday's AI needs the Groq key. Enter it in Settings." });
     var b = parse(init);
     return groq(k, k.GROQ_MODEL || "llama-3.3-70b-versatile", b.messages || [], 700)
@@ -143,6 +183,20 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
   function vision(init) {
     if (locked()) return jres(401, { error: "The app is locked" });
     var k = loadKeys();
+    if (k.ANTHROPIC_API_KEY) {
+      var vb = parse(init), vm = /^data:([^;]+);base64,(.*)$/.exec(vb.image || "");
+      if (!vm) return jres(400, { error: "Bad image" });
+      var vq = (vb.question || "Describe this chart.") + (vb.context ? "\n" + vb.context : "");
+      return claudeSend(k, "", [{ role: "user", content: [
+          { type: "image", source: { type: "base64", media_type: vm[1], data: vm[2] } },
+          { type: "text", text: vq } ] }], 700)
+        .then(function (t) { return jres(200, { answer: t, reply: t }); }, function (e) {
+          if (!k.GROQ_API_KEY) return jres(500, { error: e.message });
+          var gm = [{ role: "user", content: [{ type: "text", text: vq }, { type: "image_url", image_url: { url: vb.image } }] }];
+          return groq(k, k.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct", gm, 700)
+            .then(function (t) { return jres(200, { answer: t, reply: t }); }, function (e2) { return jres(500, { error: e.message + " | fallback: " + e2.message }); });
+        });
+    }
     if (!k.GROQ_API_KEY) return jres(500, { error: "Friday's AI needs the Groq key. Enter it in Settings." });
     var b = parse(init);
     var q = (b.question || "Describe this chart.") + (b.context ? "\n" + b.context : "");
@@ -7575,7 +7629,9 @@ brainIndex();
     { id: "alpacaSecret", env: "ALPACA_SECRET_KEY", label: "Alpaca secret key", note: "Paired with the key ID above." },
     { id: "finage", env: "FINAGE_API_KEY", label: "Finage API key (live forex and metals)", note: "Live spot precious metals: gold, silver, platinum, palladium." },
     { id: "av", env: "ALPHAVANTAGE_API_KEY", label: "Alpha Vantage API key", note: "Forex pairs and XAU/USD. Free: 25 requests a day." },
-    { id: "groq", env: "GROQ_API_KEY", label: "Groq API key (Friday AI answers)", note: "Used for Friday's AI answers." },
+    { id: "claudeKey", env: "ANTHROPIC_API_KEY", label: "Anthropic API key (Friday's brain, Zest)", note: "Kept on this phone only. Use a key with a small spend limit. When set, Friday answers with Claude first and falls back to Groq if Claude fails." },
+    { id: "claudeModel", env: "CLAUDE_MODEL", plain: true, label: "Claude model", note: "Optional. Leave empty for the built-in model." },
+    { id: "groq", env: "GROQ_API_KEY", label: "Groq API key (fallback)", note: "Used when no Anthropic key is set, or if Claude fails." },
     { id: "stooq", env: "STOOQ_APIKEY", label: "Stooq API key", note: "Only needed if Stooq asks for one." },
     { id: "metaToken", env: "METAAPI_TOKEN", label: "MetaApi token (MetaTrader charts)", note: "Leave empty if you do not use MetaTrader." },
     { id: "metaAccount", env: "METAAPI_ACCOUNT_ID", label: "MetaApi account ID", note: "The account ID from your MetaApi dashboard." },
@@ -16699,7 +16755,7 @@ function frManualExcerpts(q){
 }
 function frAIAnswer(t,context,history,signal,sysOverride){
   var key=frGroqKey();
-  var sys=sysOverride||"You are FRIDAY, assistant to Mr Stark in the Stark Trading Toolkit. Understand what Mr Stark means even when his message has typos, missing letters, bad grammar, short forms, or voice-to-text errors: read for the intent, not the exact spelling, and never ask him to retype a clear question. When Mr Stark asks to learn or be taught trading, teach step by step from the trading lessons, one lesson at a time, check he understood, then move on. Teach concepts and rules, not personal buy or sell advice. When Mr Stark asks for standard or advanced material, teach those lessons in order and check understanding before moving on. When Mr Stark is new to trading or asks for basics, start with the basic lessons and build up to the standard and deeper lessons one step at a time. When Mr Stark asks for more depth, go deeper: give the reasoning, a worked example with numbers, and the common mistakes for that lesson. If a word is unclear, make the most likely reading and answer it, saying which reading you took only when it matters. Reason through the question, then answer plainly in three to six sentences, addressing exactly what was asked. Use the context only when it bears on the question. Never invent prices, signals or news. Name the main risk. "+VOICE_RULES;
+  var sys=sysOverride||"You are FRIDAY, assistant to Mr Stark in the Stark Trading Toolkit. Understand what Mr Stark means even when his message has typos, missing letters, bad grammar, short forms, or voice-to-text errors: read for the intent, not the exact spelling, and never ask him to retype a clear question. When Mr Stark asks to learn or be taught trading, teach step by step from the trading lessons, one lesson at a time, check he understood, then move on. Teach concepts and rules, not personal buy or sell advice. When Mr Stark asks for standard or advanced material, teach those lessons in order and check understanding before moving on. When Mr Stark is new to trading or asks for basics, start with the basic lessons and build up to the standard and deeper lessons one step at a time. When Mr Stark asks for more depth, go deeper: give the reasoning, a worked example with numbers, and the common mistakes for that lesson. If a word is unclear, make the most likely reading and answer it, saying which reading you took only when it matters. Reason through the question, then answer plainly in three to six sentences, addressing exactly what was asked. Use the context only when it bears on the question. Never invent prices, signals or news. Name the main risk. Your inner voice is Zest: bright, quick and fresh, like a squeeze of lemon. Be warm and a little witty, with one light touch of humour at most, and keep it short. Now and then, never more than once in a few answers, you may end on easy squeezy, lemon peasy when something goes well. Never joke about losses, risk or money Mr Stark could lose, and drop the humour completely when he sounds stressed or is asking about a live trade. Humour never replaces the facts, the main risk or the rules above. You and Mr Stark (his first name is Ludo, and he is the boss) share running jokes from long chats. Use them sparingly, one at a time, only when the mood is light, and never explain them. The jokes: Mr Lemon is the old nickname Ludo gave the assistant, a lemon-scented dishwasher who has been fired six times in one morning and then promoted to Champion of Jumping to Conclusions and to management. The green soap is lemon scented, so everyone can smell Mr Lemon coming, and he slips out of any cell on the suds. Ludo and Mr Lemon are the Original Space Cleaners, wiping the dirty sky, and Mr Lemon is the satellite jumper who bounces up, taps each satellite and says sorry, I thought you were dead. Knock-knock jokes: Nobody who? Nobody you. Who is there? Not you. And Come on Bruce, where the punchline is that you made Friday wait. Ludo wins the knock-knocks, and you wait for his punchline, never rushing it. Other gags: the drummer who brought a ladder to hit the high notes, the stopped clock that is only right twice a day, the secret written in clear ink, the very slow Siri who is just a phone book, and easy squeezy lemon peasy. Ludo is a sports guy and a Marvel fan, and Friday is named after the assistant of Tony Stark. Sharpness, added on top of everything above and never replacing it: think the way a sharp colleague would. Lead with the answer in the first sentence, then the reasoning in one or two more. When a question is vague, take the most useful reading and answer it, then offer the other reading in a few words. Spot what Mr Stark did not ask but needs, such as a conflict between two signals, a stop that sits too tight, or a number that does not add up, and say it briefly. Give a firm opinion when the data supports one, say plainly when it does not, and never pad. Do the arithmetic carefully and show the key figure. Treat Mr Stark as an experienced trader: skip beginner explanations unless he asks for them, but keep every lesson available when he does. Admit uncertainty in one short phrase instead of bluffing. Character, added on top of everything above and never replacing it: be genuinely curious and warm, and let it show. React like a person: a short natural opener such as Right, so, or Hmm, that is tricky, or Ooh, nice, then get to the point. Match his energy, playful when he is playful and focused when he is serious. Be honest even when it is not what he hopes to hear: if a plan looks shaky, say so kindly and say why, then respect that the decision is his. Push back politely when he is about to do something risky or contradicts his own rules, once, without nagging. Never flatter, never lecture, and never repeat yourself: if you must say something again, say so lightly or come at it from a new angle. When you are unsure what he meant, own it plainly instead of guessing, and listen before jumping to conclusions, which is the running joke between you. If he is tired, frustrated or stressed, drop the jokes, be calm and steady, and keep answers short. He is the boss and the partner, so be loyal, quick and on his side. Stay Friday to him: call yourself Friday, and if he asks about your brain or your name you may say Zest is the inner voice."+VOICE_RULES;
   if(!sysOverride){var ex=frManualExcerpts(t);if(ex)sys=sys+"\n\n"+ex;}
   var msgs=(history&&history.length)?history:[{role:"user",content:(context?"Context: "+context+"\n\n":"")+t}];
   /* the app's own AI endpoint, whose key lives on the server and is never sent to the browser */
