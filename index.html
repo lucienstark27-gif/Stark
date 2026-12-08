@@ -165,7 +165,7 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
       if (!out.length || out[0].role !== "user") out.unshift({ role: "user", content: "Hello" });
       messages = out;
     }
-    var payload = { model: k.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 700, temperature: 0.3, messages: messages };
+    var payload = { model: k.CLAUDE_MODEL || "claude-haiku-4-5", max_tokens: 700, temperature: 0.3, messages: messages };
     if (system) payload.system = system;
     return realFetch((String(k.CLAUDE_BASE_URL || "https://api.anthropic.com").replace(/\/+$/, "")) + "/v1/messages", {
       method: "POST",
@@ -218,17 +218,25 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
   function chat(init) {
     if (locked()) return jres(401, { error: "The app is locked" });
     var k = loadKeys();
-    if (k.CLAUDE_API_KEY) return claudeDirect(k, parse(init), false);
-    if (k.CLAUDE_PROXY_URL) return claudeProxy(k, "/chat", parse(init));
     var b = parse(init);
-    return claudeDirect(builtIn(k), b, false).then(function (r) {
-      if (r.ok) return r;
-      return openaiBackup(b, false).then(function (r2) {
-        if (r2.ok || !k.GROQ_API_KEY) return r2.ok ? r2 : r;
-        return groq(k, k.GROQ_MODEL || "llama-3.3-70b-versatile", b.messages || [], 700)
-          .then(function (t) { return jres(200, { reply: t, answer: t }); }, function () { return r; });
+    function viaGroq(prev) {
+      if (!k.GROQ_API_KEY) return prev;
+      return groq(k, k.GROQ_MODEL || "llama-3.3-70b-versatile", b.messages || [], 700)
+        .then(function (t) { return jres(200, { reply: t, answer: t }); }, function () { return prev; });
+    }
+    function viaRelay(prev) {
+      return claudeDirect(builtIn(k), b, false).then(function (r) {
+        if (r.ok) return r;
+        return openaiBackup(b, false).then(function (r2) { return r2.ok ? r2 : viaGroq(prev || r); });
       });
-    });
+    }
+    if (k.CLAUDE_API_KEY) {
+      return claudeDirect(k, b, false).then(function (r) { return r.ok ? r : viaRelay(r); });
+    }
+    if (k.CLAUDE_PROXY_URL) {
+      return claudeProxy(k, "/chat", b).then(function (r) { return r.ok ? r : viaRelay(r); });
+    }
+    return viaRelay(null);
   }
   function vision(init) {
     if (locked()) return jres(401, { error: "The app is locked" });
@@ -7668,7 +7676,7 @@ brainIndex();
     { id: "av", env: "ALPHAVANTAGE_API_KEY", label: "Alpha Vantage API key", note: "Forex pairs and XAU/USD. Free: 25 requests a day." },
     { id: "claudeKey", env: "CLAUDE_API_KEY", label: "Claude API key (Friday's brain, built in)", note: "Optional. Friday already has Claude built in. Only paste your own Anthropic key here to use it instead." },
     { id: "claudeBase", env: "CLAUDE_BASE_URL", plain: true, label: "Claude address (optional)", note: "Leave empty for Anthropic. Only change it if you use a Claude-compatible service." },
-    { id: "claudeModel", env: "CLAUDE_MODEL", plain: true, label: "Claude model", note: "Optional. Leave empty for claude-haiku-5-5 (fast and cheap)." },
+    { id: "claudeModel", env: "CLAUDE_MODEL", plain: true, label: "Claude model", note: "Optional. Leave empty for claude-haiku-4-5 (fast and cheap)." },
     { id: "claudeUrl", env: "CLAUDE_PROXY_URL", plain: true, label: "Claude proxy URL (Friday's brain)", note: "Optional, only if you still use a Cloudflare Worker. The direct Claude key above is used first." },
     { id: "claudeToken", env: "CLAUDE_PROXY_TOKEN", label: "Claude proxy password", note: "The FRIDAY_TOKEN you set on the Worker." },
     { id: "groq", env: "GROQ_API_KEY", label: "Groq API key (fallback only)", note: "Only used if no Claude proxy is set." },
@@ -15657,13 +15665,20 @@ var NS={q:[],i:0,tok:0,ask:0,speaking:false,paused:false,active:false,streaming:
   };
 })();
 function pick(){var all=speechSynthesis.getVoices().filter(function(v){return/^en/i.test(v.lang)});
-/* Friday speaks American English in a female voice. Browsers name voices differently, so the list below covers the usual female US names. */
+/* v-zest: the most natural voice first. Neural / natural / online voices, British female preferred (Zest), then US female, then any English voice. */
+var gb=function(x){return/^en[-_]GB/i.test(x.lang);};
 var us=function(x){return/^en[-_]US/i.test(x.lang);};
-var fem=/female|zira|samantha|aria|jenny|ava|allison|susan|tessa|serena|joanna|kendra|kimberly|salli|ivy|google us english/i;
-var male=/\bmale\b|david|mark|guy|james|fred|alex|daniel|tom|ryan|jacob|eric|steffan|ravi/i;
-function sel(vs){return vs.find(function(x){return us(x)&&fem.test(x.name)})||vs.find(function(x){return us(x)&&!male.test(x.name)})||vs.find(function(x){return us(x)})||null;}
-/* smoother, more natural-sounding voices first (names containing Natural / Neural / Online / Premium / Enhanced) */
-return sel(all.filter(function(x){return/natural|neural|online|premium|enhanced/i.test(x.name);}))||sel(all);}
+var fem=/female|sonia|libby|maisie|hazel|susan|zira|samantha|aria|jenny|ava|allison|tessa|serena|joanna|kendra|kimberly|salli|ivy|google uk english female|google us english/i;
+var male=/\bmale\b|ryan|thomas|george|david|mark|guy|james|fred|alex|daniel|tom|jacob|eric|steffan|ravi/i;
+var nat=/natural|neural|online|premium|enhanced|wavenet|studio/i;
+function sel(vs){
+  return vs.find(function(x){return gb(x)&&fem.test(x.name)&&!male.test(x.name)})
+   ||vs.find(function(x){return us(x)&&fem.test(x.name)&&!male.test(x.name)})
+   ||vs.find(function(x){return gb(x)&&!male.test(x.name)})
+   ||vs.find(function(x){return us(x)&&!male.test(x.name)})
+   ||vs.find(function(x){return gb(x)||us(x)})
+   ||vs[0]||null;}
+return sel(all.filter(function(x){return nat.test(x.name);}))||sel(all);}
 function add(cls,t){var d=document.createElement("div");d.className="fm "+cls;d.textContent=t;M.appendChild(d);M.scrollTop=M.scrollHeight;return d;}
 window.stopSpeech=stopSpeech;
 function stopSpeech(){Q=[];nsStop();if(cur)cur.done(false);NS.lastCancel=Date.now();if(window.speechSynthesis)speechSynthesis.cancel();}
@@ -16823,13 +16838,13 @@ function frAskAI(t,fallback){
     })
     .catch(function(e){
       /* when the AI cannot answer, Friday says so plainly and gives the offline answer */
-      reply("FRIDAY IS OFFLINE. " + fallback);
+      reply("FRIDAY IS OFFLINE. " + fallback + " (Reason: " + String((e&&e.message)||e||"unknown").slice(0,160) + ")");
     })
     .then(function(){if(timer)clearTimeout(timer);});
 }
 /* ---------- FRIDAY v65 offline brain: no outside AI. Context, follow-ups, reasoning, comparison, maths, small talk ---------- */
 try{localStorage.removeItem("friday_api_key");}catch(e){}
-(function(){var _f=window.fetch;if(_f)window.fetch=function(u){if(/api\.anthropic\.com/.test(String(u&&u.url||u)))return Promise.reject(new Error("outside AI is switched off"));return _f.apply(this,arguments);};})();
+/* outside-AI blocker removed: Friday may call Claude */
 var FB={inst:null};
 function fbPick(a){var x=a[Math.floor(Math.random()*a.length)];return typeof x==="function"?x():x;}
 var FB_V="buy sell signal signals gold silver bitcoin market markets week month year hour today trade trades compare risk explain news chart time date weather thanks support resistance data sources".split(" ");
@@ -19065,7 +19080,7 @@ function frBufText(extra){var t=(FR_BUF+" "+(extra||"")).replace(/\s+/g," ").tri
 function frScheduleSend(){
   clearTimeout(FR_BUF_TIMER);
   FR_BUF_TIMER=setTimeout(function(){
-    if(frSpeaking()){frScheduleSend();return;}   /* she is still talking: wait for her to finish, then 2 seconds */
+    try{if(window.speechSynthesis&&speechSynthesis.speaking)speechSynthesis.cancel();}catch(e){}   /* v-zest: a stuck speaking flag can never block your sentence */
     var t=frBufText("");
     FR_BUF="";
     if(!t)return;
@@ -19076,7 +19091,7 @@ function frScheduleSend(){
     frMemorizeVoice(t,c);
     T.value=c||t;
     send(c||t);
-  },2000);
+  },1200);
 }
 /* ---------- always-on voice: only sentences that start with FRIDAY are taken. Screen focus: after "Friday second opinion"
    or "Friday read the screen", she only taps buttons on the screen until you say "done". ---------- */
@@ -19116,6 +19131,7 @@ function frvScreenSummary(){
 }
 function frvDispatch(body){
   var q=frVoiceNorm(body);
+  if(FRLIVE.on&&/^(stop|stop listening|stop talking|end chat|end live chat|that s all|goodbye|bye|bye bye|go to sleep|sleep)$/.test(q)){frLiveStop();reply("Okay, I'll be here when you need me.");return;}
   var lm=/^learn (.+?) (?:means|is|as) (.+)$/.exec(q);
   if(lm){frlTeach(lm[1],lm[2]);reply("Learned. When I hear "+frVoiceNorm(lm[1])+", I will do "+frVoiceNorm(lm[2])+".");return;}
   if(/^(forget|clear) (what you learned|the learned words|my learned words|learned words)$/.test(q)){FRL.map={};frlSave();reply("I have forgotten the words I learned, Mr Stark.");return;}
@@ -19430,6 +19446,7 @@ function next(){
     if(keep===false){if(!shown){if(!joined)el.remove();}else el.textContent=base+shown;}else el.textContent=base+full;
     cur=null;busy=false;next();if(!busy&&!Q.length)FR_BURST_EL=null;
     if(!busy&&listening)setTimeout(startRec,300);
+    if(!busy&&!Q.length&&FRLIVE.on)frLiveAgain(700);
   }
   cur={done:function(f){fin(f);}};
   if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){fin(true);return;}
@@ -19440,7 +19457,7 @@ function next(){
     try{vspShow(piece);}catch(e){}
     try{u=new SpeechSynthesisUtterance(plan.say);}catch(e){fin(true);return;}
     if(v){u.voice=v;u.lang=v.lang;}else{u.lang="en-US";}
-    u.pitch=0.92;u.rate=0.7;u.volume=1;   /* v226: Friday speaks slower and clearer */
+    u.pitch=1.05;u.rate=1.0;u.volume=1;   /* v-zest: natural pace, warmer and brighter */
     /* the chat types this piece as it is spoken: by word position when the voice reports them, else by time */
     var pre=shown?shown+" ":"",gotB=false,t0=0;
     function paint(n){
@@ -20230,7 +20247,35 @@ function frtSetUI(){
   if(fb){fb.classList.toggle("rec",FRT.on);fb.setAttribute("aria-pressed",FRT.on?"true":"false");}
   frvPaint();
 }
-function frtToggle(){if(FRT.on){frtStop();}else{frtStart();}}
+/* ---------- v-zest: LIVE CHAT. Tap the mic once: she listens, answers out loud, then listens again, until you say stop
+   (or tap the mic while she is listening). Long-press the mic to switch live chat on or off from the start. ---------- */
+var FRLIVE={on:false,timer:null,idle:0};
+function frLiveBar(){
+  var el=document.getElementById("frlive-tag");
+  if(!el){el=document.createElement("div");el.id="frlive-tag";
+    el.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 74px);z-index:10001;background:#1b5e20;color:#fff;font:700 12px/1 system-ui,sans-serif;letter-spacing:.06em;padding:7px 12px;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.4);display:none";
+    document.body.appendChild(el);}
+  el.textContent="LIVE CHAT ON · just talk · say STOP to end";
+  el.style.display=FRLIVE.on?"block":"none";
+}
+function frLiveStart(){FRLIVE.on=true;FRLIVE.idle=0;frLiveBar();if(!FRT.on&&!frSpeaking())frtStart();}
+function frLiveStop(){FRLIVE.on=false;clearTimeout(FRLIVE.timer);frLiveBar();try{if(FRT.rec)FRT.rec.abort();}catch(e){}try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){}}
+/* after every spoken reply, and after every silent turn, open the mic again while live chat is on */
+function frLiveAgain(delay){
+  if(!FRLIVE.on)return;
+  clearTimeout(FRLIVE.timer);
+  FRLIVE.timer=setTimeout(function(){
+    if(!FRLIVE.on)return;
+    if(FRT.on)return;
+    if(frSpeaking()||busy||Q.length){frLiveAgain(500);return;}
+    frtStart();
+  },delay||600);
+}
+window.frLiveStart=frLiveStart;window.frLiveStop=frLiveStop;
+function frtToggle(){
+  if(FRLIVE.on){ if(FRT.on){frLiveStop();} else {frLiveStart();} return; }
+  if(FRT.on){frtStop();}else{frLiveStart();}   /* first tap now starts live chat */
+}
 /* one recogniser at a time: a tap takes the microphone, stops Friday's voice and clears any waiting replies */
 function frtClaimMic(){
   try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){}
@@ -20268,7 +20313,14 @@ function frtStart(){
       if(k==="not-allowed"||k==="service-not-allowed")reply("Mr Stark, the microphone is blocked for this site. Set Microphone to Allow in the site settings, then tap the mic.");
       else if(k!=="no-speech"&&k!=="aborted")reply("Mr Stark, I could not hear that: "+k+".");
     };
-    r.onend=function(){FRT.on=false;FRT.rec=null;frtSetUI();frtRun();};
+    r.onend=function(){FRT.on=false;FRT.rec=null;frtSetUI();
+      var had=!!(FRT.text||"").trim();
+      frtRun();
+      if(FRLIVE.on){
+        if(had){FRLIVE.idle=0;}
+        else{FRLIVE.idle++;if(FRLIVE.idle>=4){frLiveStop();reply("I'll stop listening now, Ludo. Tap the mic when you want to chat again.");return;}frLiveAgain(400);}
+      }
+    };
     try{r.start();}catch(e){FRT.on=false;FRT.rec=null;frtSetUI();reply("Mr Stark, voice input could not start.");}
   });
 }
@@ -20490,7 +20542,7 @@ function nsPump(){
  try{vspShow(NS.q[NS.i]);}catch(e){}
  NS.speaking=true;nsBegin();
  var u=new SpeechSynthesisUtterance(say),v=pick();
- if(v){u.voice=v;u.lang=v.lang;}else{u.lang="en-US";}u.pitch=0.92;u.rate=0.7;u.volume=1;   /* v226: Friday speaks slower and clearer */
+ if(v){u.voice=v;u.lang=v.lang;}else{u.lang="en-US";}u.pitch=1.05;u.rate=1.0;u.volume=1;   /* v-zest: natural pace, warmer and brighter */
  var adv=function(){if(tok!==NS.tok)return;NS.speaking=false;NS.i++;nsPump();};
  var t0=Date.now(),retried=NS.retry===NS.i+"|"+tok;
  u.onend=adv;
