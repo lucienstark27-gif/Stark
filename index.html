@@ -18129,7 +18129,7 @@ function frChatOnly(t){
   msgs.push({role:"user",content:t});
   frAIAnswer(t,null,msgs,undefined,FR_CHAT_SYS+chatStyleNote(L))
     .then(function(j){var a=String(j&&j.reply||"").trim();if(!a)throw new Error("empty");th.remove();try{chatLogAdd(t,a);}catch(e){}reply(a);})
-    .catch(function(){th.remove();reply("I could not reach my conversation service just now, Mr Stark. Try again in a moment.");});
+    .catch(function(e){th.remove();reply("I could not reach my conversation service just now, Mr Stark. Try again in a moment. (Reason: "+String((e&&e.message)||e||"unknown").slice(0,160)+")");});
 }
 function send(t,quiet,judged){t=(t||T.value).trim();if(!t)return;
  if(!quiet&&repairAsk(t)){add("u",t);T.value="";return;}
@@ -20288,7 +20288,7 @@ function frtStart(){
   if(!window.isSecureContext){reply("Mr Stark, voice input needs the https address of the app.");return;}
   frtClaimMic();
   micPerm().then(function(ok){
-    if(!ok)return;
+    if(!ok){if(typeof FRLIVE!=="undefined"&&FRLIVE.on)frLiveStop();return;}   /* mic blocked: end live chat so it cannot retry in a loop */
     var r;
     try{r=new SR();}catch(e){reply("Mr Stark, voice input could not start.");return;}
     r.lang=frLang();r.continuous=false;r.interimResults=true;r.maxAlternatives=3;
@@ -20311,7 +20311,7 @@ function frtStart(){
     };
     r.onerror=function(ev){
       var k=ev.error;
-      if(k==="not-allowed"||k==="service-not-allowed")reply("Mr Stark, the microphone is blocked for this site. Set Microphone to Allow in the site settings, then tap the mic.");
+      if(k==="not-allowed"||k==="service-not-allowed"){try{frLiveStop();}catch(e){}reply("Mr Stark, the microphone is blocked for this site. Set Microphone to Allow in the site settings, then tap the mic.");}
       else if(k!=="no-speech"&&k!=="aborted")reply("Mr Stark, I could not hear that: "+k+".");
     };
     r.onend=function(){FRT.on=false;FRT.rec=null;frtSetUI();
