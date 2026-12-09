@@ -14408,8 +14408,13 @@ brainIndex();
     res.reversalStrong = !!(revEngD && res.vol && (res.vol.label === "normal" || res.vol.label === "above" || res.vol.label === "strong"));
     res.reversalLabel = res.reversalConfirmed ? "REVERSAL " + (revD > 0 ? "BUY" : "SELL") : null;
     /* v413: Smart Analysis's STRONG BUY or STRONG SELL is also sent (the user's rule from 2026-12-04) */
-    res.sendLabel = res.confirmed ? res.confirmedLabel : res.reversalConfirmed ? res.reversalLabel : (/^STRONG (BUY|SELL)$/.test(sig) ? sig : null);
-    res.sendKind = res.confirmed ? "c" : res.reversalConfirmed ? "r" : (/^STRONG (BUY|SELL)$/.test(sig) ? "c" : null);
+    /* v500: a signal triggers ONLY on an engulfing candle in its direction (closed previous day, or a live engulfing candle still forming).
+       No engulfing candle in that direction = no send, no calendar entry, no Telegram, no track-record signal. */
+    var engNow = null; try { engNow = engulfing(s); } catch (e) { engNow = null; }
+    res.engulfTrigger = !!engNow && ((/BUY/.test(sig) && engNow.dir === "BUY") || (/SELL/.test(sig) && engNow.dir === "SELL"));
+    var engGo = res.engulfTrigger;
+    res.sendLabel = res.reversalConfirmed ? res.reversalLabel : !engGo ? null : res.confirmed ? res.confirmedLabel : (/^STRONG (BUY|SELL)$/.test(sig) ? sig : null);
+    res.sendKind = res.reversalConfirmed ? "r" : !engGo ? null : res.confirmed ? "c" : (/^STRONG (BUY|SELL)$/.test(sig) ? "c" : null);
     /* forecast: the lean, the expected range from the average true range, and live levels (always, so it works live) */
     var fcDir = /BUY/.test(sig) ? 1 : /SELL/.test(sig) ? -1 : 0, fcEntry = closes.length ? closes[closes.length - 1] : res.price, pbs = null;
     try { pbs = fcDir && atr ? pullbackStop(bars, fcDir > 0, fcEntry, atr) : null; } catch (ex) { pbs = null; }
@@ -14463,7 +14468,7 @@ brainIndex();
     /* v381: only a CONFIRMED TRADE NOW call is saved. Smart Analysis has already checked it, so it skips the extra engulfing check. */
     /* v386: the track record saves confirmed trades and reversals (sent), and also STRONG BUY / STRONG SELL from Smart Analysis
        (recorded only, never sent). */
-    var sendS = saSendOf(r), strongRec = /^STRONG (BUY|SELL)$/.test(String(r.signal || "").trim());
+    var sendS = saSendOf(r), strongRec = /^STRONG (BUY|SELL)$/.test(String(r.signal || "").trim()) && !!r.engulfTrigger;   /* v500: engulfing candle required */
     var setup = sendS ? sendS.label : (strongRec ? String(r.signal).trim() : "");
     if (!setup || !r.forecast || !r.forecast.plan || !r.live) { delete SA.pend[s]; return; }
     var stored = setup;
