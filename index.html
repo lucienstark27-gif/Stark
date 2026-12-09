@@ -7566,7 +7566,7 @@ brainIndex();
             var L = SA.last && SA.last[sym], sg = (L && L.r && String(L.r.signal || "")) || "";
             /* v383: the strip shows only STRONG BUY, STRONG SELL, CONFIRMED TRADE NOW and REVERSAL */
             if (L && L.r && saSendOf(L.r)) sg = saSendOf(L.r).label;
-            else if (!/^STRONG (BUY|SELL)$/.test(sg)) return;
+            else return;   /* v503: the strip shows only what passes the send gate (performance first, engulfing candle), same as the Signals list */
             var q = W.quotes[sym] || {}, nm = String(it[0] || sym).split(" \u00b7 ")[0];
             var price = (q.price != null && !q.err) ? fmtPrice(q.price) : "…";
             var hasPct = q.dayPct != null && isFinite(q.dayPct);
@@ -24634,6 +24634,141 @@ html body #vsp, html body #vsp.vsp {
   margin: 0 !important; z-index: 9400 !important;
 }
 </style>
+<style id="fg-face-css">
+#fg-face{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(ellipse at 50% 35%,#0b2233 0%,#04080d 70%);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:env(safe-area-inset-top,0px) 16px env(safe-area-inset-bottom,0px);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#cfe9ff;overflow:auto}
+#fg-face[hidden]{display:none}
+#fg-face .fg-top{width:100%;display:flex;justify-content:space-between;align-items:center;padding:12px 4px;box-sizing:border-box}
+#fg-face .fg-title{letter-spacing:.25em;font-size:13px;color:#6fd3ff;text-shadow:0 0 8px #1ea7ff}
+#fg-face .fg-close{background:transparent;border:1px solid #2b6b8a;color:#cfe9ff;border-radius:8px;padding:6px 12px;font-size:14px}
+#fg-face .fg-head{position:relative;width:230px;height:250px;margin-top:8px;animation:fgFloat 4.2s ease-in-out infinite}
+@keyframes fgFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+#fg-face svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 14px rgba(30,167,255,.45))}
+#fg-face .fg-lid{fill:#0a1620;transform-box:fill-box;transform-origin:center;animation:fgBlink 5s infinite}
+@keyframes fgBlink{0%,92%,100%{transform:scaleY(0)}94%,96%{transform:scaleY(1)}}
+#fg-face .fg-speak{animation:none}
+#fg-face .fg-bubble{width:100%;max-width:420px;min-height:70px;margin-top:10px;background:rgba(10,30,45,.85);border:1px solid #1d5874;border-radius:14px;padding:12px 14px;box-sizing:border-box;font-size:15px;line-height:1.45;color:#e6f6ff;white-space:pre-wrap;word-break:break-word}
+#fg-face .fg-bubble:empty:before{content:"Tap the mic or type to talk to Friday.";color:#6d8fa3}
+#fg-face .fg-row{width:100%;max-width:420px;display:flex;gap:8px;margin-top:12px;box-sizing:border-box}
+#fg-face input{flex:1;min-width:0;background:#06121b;border:1px solid #1d5874;color:#e6f6ff;border-radius:10px;padding:12px;font-size:16px}
+#fg-face .fg-btn{background:#0f3a52;border:1px solid #1ea7ff;color:#e6f6ff;border-radius:10px;padding:0 14px;font-size:18px;min-width:52px}
+#fg-face .fg-btn.on{background:#c0143c;border-color:#ff4d6d}
+</style>
+<div id="fg-face" hidden role="dialog" aria-label="Talk to Friday">
+  <div class="fg-top"><span class="fg-title">F.R.I.D.A.Y</span><button class="fg-close" type="button" id="fg-close">Close</button></div>
+  <div class="fg-head">
+    <svg viewBox="0 0 230 250" aria-hidden="true">
+      <defs>
+        <radialGradient id="fgSkin" cx="50%" cy="38%" r="60%">
+          <stop offset="0%" stop-color="#e9f7ff"/><stop offset="55%" stop-color="#7fb8d6"/><stop offset="100%" stop-color="#1d4c66"/>
+        </radialGradient>
+        <radialGradient id="fgGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#6fe0ff" stop-opacity=".9"/><stop offset="100%" stop-color="#6fe0ff" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <ellipse cx="115" cy="250" rx="80" ry="10" fill="url(#fgGlow)"/>
+      <path d="M115 18 C60 18 34 62 34 118 C34 178 66 232 115 236 C164 232 196 178 196 118 C196 62 170 18 115 18Z" fill="url(#fgSkin)" stroke="#6fe0ff" stroke-width="2"/>
+      <path d="M52 92 C78 70 152 70 178 92" fill="none" stroke="#1ea7ff" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+      <g>
+        <ellipse cx="82" cy="118" rx="16" ry="11" fill="#06121b"/>
+        <ellipse cx="148" cy="118" rx="16" ry="11" fill="#06121b"/>
+        <ellipse cx="82" cy="118" rx="7" ry="7" fill="#6fe0ff"/>
+        <ellipse cx="148" cy="118" rx="7" ry="7" fill="#6fe0ff"/>
+        <ellipse class="fg-lid" cx="82" cy="118" rx="17" ry="12"/>
+        <ellipse class="fg-lid" cx="148" cy="118" rx="17" ry="12"/>
+      </g>
+      <path d="M68 96 Q82 88 96 96" fill="none" stroke="#06121b" stroke-width="3" stroke-linecap="round"/>
+      <path d="M134 96 Q148 88 162 96" fill="none" stroke="#06121b" stroke-width="3" stroke-linecap="round"/>
+      <g id="fgMouth" transform="translate(115 186)">
+        <path id="fgMouthShape" d="M-30 0 Q0 10 30 0 Q0 0 -30 0Z" fill="#06121b" stroke="#6fe0ff" stroke-width="2"/>
+      </g>
+    </svg>
+  </div>
+  <div class="fg-bubble" id="fg-bubble" aria-live="polite"></div>
+  <div class="fg-row">
+    <input id="fg-in" type="text" placeholder="Ask Friday…" autocomplete="off" enterkeyhint="send">
+    <button class="fg-btn" id="fg-mic" type="button" aria-label="Talk">&#127908;</button>
+    <button class="fg-btn" id="fg-send" type="button" aria-label="Send">&#10148;</button>
+  </div>
+</div>
+<script id="fg-face-js">
+(function () {
+  var box = document.getElementById("fg-face"), bubble = document.getElementById("fg-bubble");
+  var inp = document.getElementById("fg-in"), mic = document.getElementById("fg-mic"), sendB = document.getElementById("fg-send");
+  var mouth = document.getElementById("fgMouthShape"), open = 0, target = 0, raf = 0, lastSaid = "", rec = null, listening = false;
+  var Rec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+  function isSpeaking() { try { return !!(window.speechSynthesis && speechSynthesis.speaking); } catch (e) { return false; } }
+
+  function drawMouth(o) {
+    /* o from 0 (shut) to 1 (wide open): the lips bend open and the mouth grows */
+    var h = 2 + o * 26, w = 30 + o * 6;
+    mouth.setAttribute("d", "M" + (-w) + " 0 Q0 " + (4 + h * 0.6) + " " + w + " 0 Q0 " + (-h * 0.4) + " " + (-w) + " 0Z" + (o > 0.5 ? " M" + (-w * 0.6) + " 2 Q0 " + (h * 0.9) + " " + (w * 0.6) + " 2 Q0 " + (4 + h * 0.2) + " " + (-w * 0.6) + " 2Z" : ""));
+  }
+
+  function tick(t) {
+    if (box.hidden) { raf = 0; return; }
+    var speaking = isSpeaking();
+    if (speaking) {
+      /* a loose wave of mouth movement while Friday talks */
+      target = 0.25 + 0.75 * Math.abs(Math.sin(t / 95) * Math.sin(t / 157 + 1));
+    } else {
+      target = 0;
+    }
+    open += (target - open) * 0.45;
+    drawMouth(open);
+    var said = window.FR_LAST_SAID ? String(window.FR_LAST_SAID) : "";
+    if (said && said !== lastSaid) { lastSaid = said; bubble.textContent = said; }
+    raf = requestAnimationFrame(tick);
+  }
+
+  function show() {
+    box.hidden = false;
+    if (!raf) raf = requestAnimationFrame(tick);
+    setTimeout(function () { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 250);
+  }
+  function hide() {
+    box.hidden = true;
+    try { if (listening && rec) rec.abort(); } catch (e) {}
+    listening = false; mic.classList.remove("on");
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  function ask(text) {
+    text = String(text || "").trim();
+    if (!text) return;
+    inp.value = "";
+    try {
+      if (typeof frAsk === "function") frAsk(text);
+      else if (window.STARK_API && window.STARK_API.sayFriday) window.STARK_API.sayFriday("Sorry, Mr Stark, I cannot take questions just now.");
+    } catch (e) {}
+  }
+
+  function listen() {
+    if (!Rec) { bubble.textContent = "This browser cannot hear you. Type your question instead."; return; }
+    if (listening) { try { rec.stop(); } catch (e) {} return; }
+    rec = new Rec();
+    rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 1;
+    rec.onresult = function (ev) {
+      var said = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
+      listening = false; mic.classList.remove("on");
+      ask(said);
+    };
+    rec.onerror = function () { listening = false; mic.classList.remove("on"); };
+    rec.onend = function () { listening = false; mic.classList.remove("on"); };
+    try { rec.start(); listening = true; mic.classList.add("on"); } catch (e) { listening = false; }
+  }
+
+  document.addEventListener("click", function (e) {
+    var t = e.target && e.target.closest ? e.target.closest(".vstat") : null;
+    if (t) { show(); }
+  }, true);
+
+  document.getElementById("fg-close").addEventListener("click", hide);
+  sendB.addEventListener("click", function () { ask(inp.value); });
+  inp.addEventListener("keydown", function (e) { if (e.key === "Enter") ask(inp.value); });
+  mic.addEventListener("click", listen);
+})();
+</script>
 </body>
 <style id="top-row-equal">
 /* v375: the top row buttons are all the same size; the last rule in the file */
