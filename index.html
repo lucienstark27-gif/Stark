@@ -6665,7 +6665,14 @@ brainIndex();
     try {
       var SAx = window.StarkSmartAnalysis, r = SAx && SAx.cachedOnly ? SAx.cachedOnly(sym) : null;
       var sg = r && r.signal;
-      return (!sg || sg === "NO DATA") ? null : String(sg);
+      if (!sg || sg === "NO DATA") return null;
+      sg = String(sg);
+      var want = /BUY/.test(sg) ? 1 : /SELL/.test(sg) ? -1 : 0;
+      if (!want) return sg;
+      /* v501: a BUY or SELL shows only when the performance periods agree in that direction AND an engulfing candle triggers it;
+         otherwise it reads WAIT, so the label never contradicts the performance columns */
+      var ok = perfSide(sym) === (want > 0 ? "BUY" : "SELL") && !!r.engulfTrigger;
+      return ok ? sg : "WAIT";
     } catch (e) { return null; }
   }
   function rowSignalCellBase(f, s, g) {
@@ -14277,6 +14284,14 @@ brainIndex();
         if (dirCh !== sdS) { res.notes.push("No " + (sdS > 0 ? "buy" : "sell") + " trade setup on the chart, so the call stays WAIT (a " + sig + " needs a chart setup in the same direction)."); sig = "WAIT"; }
       }
     } catch (e) {}
+    /* v501: PERFORMANCE FIRST. Smart Analysis's BUY or SELL needs every performance period to agree in that direction.
+       If the periods do not agree, the call is WAIT, whatever the chart or the five checks say. */
+    try {
+      if (/BUY|SELL/.test(sig)) {
+        var pfSide = perfSide(s), pfWant = /BUY/.test(sig) ? "BUY" : "SELL";
+        if (pfSide !== pfWant) { res.notes.push("The performance periods do not all agree " + (pfWant === "BUY" ? "up" : "down") + ", so the call stays WAIT (performance comes first)."); sig = "WAIT"; }
+      }
+    } catch (e) {}
     /* v342: an agreement of 70% or more makes a BUY or SELL STRONG (STRONG SELL at -70% or below) */
     try {
       var agreeRate = Math.min(95, Math.abs(C) * 0.7 + (agree / res.avail) * 30);
@@ -14353,7 +14368,8 @@ brainIndex();
       var frK = null; try { frK = freshFor(s); } catch (e) { frK = null; }
       /* v407: a reversal candle that news supports does not need performance or Smart Analysis's call; the news turn is its direction */
       var revC = !!(frK && REV_CANDLE[frK.kind]);
-      if (!revC && perfSide(s) !== dirTxt) why.push("the four performance periods do not all agree");
+      /* v501: performance comes first for every confirmed and strong trade, with no exception */
+      if (perfSide(s) !== dirTxt) why.push("the four performance periods do not all agree");
       /* rule 5: the five technical checks all line up with the side */
       if (!(p > 0) || closed.length < 50 || !sixAgree(closed, p, dirC)) why.push("the five technical checks do not all agree");
       /* rule 6: volume normal or above, on every instrument including forex */
