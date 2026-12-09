@@ -6660,7 +6660,20 @@ brainIndex();
     /* v382: POSSIBLE BUY / POSSIBLE SELL rows are removed; a row shows only a signal that is sent */
     return rowSignalCellBase(f, s, g);
   }
+  /* v490: the Smart Analysis reading for a symbol (null when it has none yet) */
+  function saCatLabel(sym) {
+    try {
+      var SAx = window.StarkSmartAnalysis, r = SAx && SAx.cachedOnly ? SAx.cachedOnly(sym) : null;
+      var sg = r && r.signal;
+      return (!sg || sg === "NO DATA") ? null : String(sg);
+    } catch (e) { return null; }
+  }
   function rowSignalCellBase(f, s, g) {
+    var sa = saCatLabel(s);
+    if (sa) {
+      var sc = sa.indexOf("BUY") >= 0 ? "up" : sa.indexOf("SELL") >= 0 ? "dn" : "flat";
+      return '<td><span class="sig ' + sc + '" title="STARK Smart Analysis reading">' + esc(sa) + '</span></td>';
+    }
     var live = signalCell(f, s), lab = ROWSIG[g.id + "|" + s];
     if (!lab) return live;
     var m = /<span class="sig[^>]*>([^<]*)<\/span>/.exec(live);
@@ -7411,21 +7424,20 @@ brainIndex();
       /* strong buys and sells in this category, counted from the same signal the rows show */
       var cBuy = 0, cSell = 0, pBuy = 0, pSell = 0;
       /* the same lists the category panel shows, so the header and the panel never disagree */
-      var ctc = confirmedTrades(g.id);
-      /* the signal each listed instrument holds in this category's popup, so its row in the list shows the same label (confirmed > opportunity > strong) */
-      [[ctc.setup, "STRONG "], [ctc.opp, "OPP"], [ctc.conf, "STRONG "]].forEach(function (pr) {
-        [[pr[0].buys, "BUY"], [pr[0].sells, "SELL"]].forEach(function (sd) {
-          if (pr[1] === "OPP") return;   /* v382: OPPORTUNITY tier is removed */
-          (sd[0] || []).forEach(function (t) { ROWSIG[g.id + "|" + t.sym] = pr[1] + sd[1]; });
-        });
+      /* v490: categories show the STARK SMART ANALYSIS signal (not the confirmed-trade lists) */
+      var pBuy = 0, pSell = 0;
+      g.items.forEach(function (it) {
+        var lab = saCatLabel(it[1]);
+        if (!lab) return;
+        if (/BUY|SELL/.test(lab)) ROWSIG[g.id + "|" + it[1]] = lab;
+        if (lab === "STRONG BUY") cBuy++; else if (lab === "STRONG SELL") cSell++;
       });
-      cBuy = ctc.conf.buys.length; cSell = ctc.conf.sells.length; pBuy = ctc.opp.buys.length; pSell = ctc.opp.sells.length;
       var fdB = 0, fdS = 0;   /* strong buys and sells: counted from each instrument's live signal, the same reading the rows use */
       g.items.forEach(function (it) { var sy = it[1]; if (!sy) return; try { var sg2 = signal(perf(sy)) || ""; if (sg2 === "STRONG BUY") fdB++; else if (sg2 === "STRONG SELL") fdS++; } catch (e) {} });
       function L(lg, sh) { return '<span class="lg">' + lg + '</span><span class="sh">' + sh + "</span>"; }
       var confSum = '<span class="csum">' +
-        '<span style="color:#4caf6a">▲ ' + cBuy + " " + L("strong buy", "conf") + "</span> · " +
-        '<span style="color:#e05a5a">▼ ' + cSell + " " + L("strong sell", "conf") + "</span> · " + "</span></span>";
+        '<span style="color:#4caf6a">▲ ' + cBuy + " " + L("strong buy", "smart") + "</span> · " +
+        '<span style="color:#e05a5a">▼ ' + cSell + " " + L("strong sell", "smart") + "</span> · " + "</span></span>";
       var meta = okN + "/" + withSym + " instruments loaded" +
         (pendN ? ' · <span class="sig flat loading">' + pendN + " loading</span>" : "") +
         (failN ? " · " + failN + " failed" : "") +
