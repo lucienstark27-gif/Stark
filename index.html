@@ -15112,9 +15112,14 @@ brainIndex();
       } catch (e) {}
     });
   }
+  /* v502: the full pass runs in small slices, with a pause between them, so opening Smart Analysis never freezes the phone */
+  var SA_SLICE = 40;
   function saComputeAll() {
-    var now = Date.now(), syms = saSymbols();
-    syms.forEach(function (s) {
+    if (SA.busy) return SA.lastSyms || [];
+    SA.busy = true;
+    var now = Date.now(), syms = saSymbols(), i = 0;
+    SA.lastSyms = syms;
+    function oneSym(s) {
       var r = saCached(s);
       if (!r) return;
       var prev = SA.last[s];
@@ -15125,10 +15130,20 @@ brainIndex();
         saUnatt()[s] = { sig: r.signal, at: now }; saUnattSave();   /* v332: the NEW pill stays until the instrument is tapped */
       } else SA.last[s] = { r: r, changed: prev ? prev.changed : 0 };
       try { salRecord(r); } catch (e) {}
-    });
-    try { salScore(); } catch (e) {}
-    try { smartStrongSweep(); } catch (e) {}
-    try { renderTicker(); } catch (e) {}   /* v287: the strip follows each Smart Analysis pass */
+    }
+    function slice() {
+      try {
+        var end = Math.min(i + SA_SLICE, syms.length);
+        for (; i < end; i++) oneSym(syms[i]);
+      } catch (e) { i = syms.length; }
+      if (i < syms.length) { setTimeout(slice, 0); return; }
+      SA.busy = false;
+      try { salScore(); } catch (e) {}
+      try { smartStrongSweep(); } catch (e) {}
+      try { renderTicker(); } catch (e) {}   /* v287: the strip follows each Smart Analysis pass */
+      try { if (SA.open) saRender(false); } catch (e) {}
+    }
+    setTimeout(slice, 0);
     return syms;
   }
   function saRender(force) {
