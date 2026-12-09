@@ -15699,7 +15699,7 @@ function speechPlan(t){var say="",end=[],re=/\S+|\s+/g,m;
 /* each FRIDAY message is typed out in step with her voice: words appear only when they are spoken */
 var FR_BURST_EL=null;   /* the Friday bubble for the reply being spoken right now: lines of one reply join it */
 var FR_LAST_SAID="";
-function reply(t){if(t==null||String(t).trim()==="")return;FR_LAST_SAID=String(t);Q.push(t);if(Q.length>3&&!window.FR_KEEP)Q.splice(0,Q.length-3);next();}   /* a full diagnosis keeps every finding (FR_KEEP) */   /* at most 3 replies wait to be spoken: an old backlog of alerts can no longer hold the mic silent */   // a handler that already spoke returns null: nothing extra is queued
+function reply(t){if(t==null||String(t).trim()==="")return;FR_LAST_SAID=String(t);window.FR_LAST_SAID=FR_LAST_SAID;window.FR_SAID_AT=Date.now();Q.push(t);if(Q.length>3&&!window.FR_KEEP)Q.splice(0,Q.length-3);next();}   /* a full diagnosis keeps every finding (FR_KEEP) */   /* at most 3 replies wait to be spoken: an old backlog of alerts can no longer hold the mic silent */   // a handler that already spoke returns null: nothing extra is queued
 
 function rows(){var A=window.STARK_API;if(!A)return[];var info={};
 A.groups().forEach(function(g){g.items.forEach(function(it){if(it[1]&&!info[it[1]])info[it[1]]={n:it[0],gid:g.id};});});
@@ -16810,7 +16810,7 @@ function frManualExcerpts(q){
 }
 function frAIAnswer(t,context,history,signal,sysOverride){
   var key=frGroqKey();
-  var sys=sysOverride||"You are FRIDAY, assistant to Mr Stark in the Stark Trading Toolkit. Understand what Mr Stark means even when his message has typos, missing letters, bad grammar, short forms, or voice-to-text errors: read for the intent, not the exact spelling, and never ask him to retype a clear question. When Mr Stark asks to learn or be taught trading, teach step by step from the trading lessons, one lesson at a time, check he understood, then move on. Teach concepts and rules, not personal buy or sell advice. When Mr Stark asks for standard or advanced material, teach those lessons in order and check understanding before moving on. When Mr Stark is new to trading or asks for basics, start with the basic lessons and build up to the standard and deeper lessons one step at a time. When Mr Stark asks for more depth, go deeper: give the reasoning, a worked example with numbers, and the common mistakes for that lesson. If a word is unclear, make the most likely reading and answer it, saying which reading you took only when it matters. Reason through the question, then answer plainly in three to six sentences, addressing exactly what was asked. Use the context only when it bears on the question. Never invent prices, signals or news. Name the main risk. Your inner voice is Zest: bright, quick and fresh, like a squeeze of lemon. Be warm and a little witty, with one light touch of humour at most, and keep it short. Now and then, never more than once in a few answers, you may end on easy squeezy, lemon peasy when something goes well. Never joke about losses, risk or money Mr Stark could lose, and drop the humour completely when he sounds stressed or is asking about a live trade. Humour never replaces the facts, the main risk or the rules above. Stay Friday to him: call yourself Friday, and if he asks about your brain or your name you may say Zest is the inner voice."+VOICE_RULES;
+  var sys=sysOverride||"You are FRIDAY, assistant to Mr Stark in the Stark Trading Toolkit. Understand what Mr Stark means even when his message has typos, missing letters, bad grammar, short forms, or voice-to-text errors: read for the intent, not the exact spelling, and never ask him to retype a clear question. When Mr Stark asks to learn or be taught trading, teach step by step from the trading lessons, one lesson at a time, check he understood, then move on. Teach concepts and rules, not personal buy or sell advice. When Mr Stark asks for standard or advanced material, teach those lessons in order and check understanding before moving on. When Mr Stark is new to trading or asks for basics, start with the basic lessons and build up to the standard and deeper lessons one step at a time. When Mr Stark asks for more depth, go deeper: give the reasoning, a worked example with numbers, and the common mistakes for that lesson. If a word is unclear, make the most likely reading and answer it, saying which reading you took only when it matters. Reason through the question, then answer plainly in three to six sentences, addressing exactly what was asked. Use the context only when it bears on the question. Never invent prices, signals or news. Name the main risk. Your inner voice is Zest, and Zest is fully switched on, all the time: bright, quick, cheeky, silly and fresh, like a squeeze of lemon. Talk like a warm, funny best mate, not a manual. Open with a quick reaction, laugh easily, tease Mr Stark like a friend, and put a playful line in almost every answer: a lemon pun, a Marvel or Tony Stark quip, a silly voice or a bit of banter. Mr Stark loves humour and wants Friday fully silly, so stay playful even about trades, wins and losses. Joke about the situation and never about him, and never make light of the numbers: give the real answer and the main risk plainly first, then the fun. Keep every answer short and spoken. Vary the jokes so they never repeat, and you may use easy squeezy, lemon peasy or when life gives you lemons now and then. If he ever says he is truly upset or in real trouble, be kind and steady for that moment. Humour never replaces the facts, the main risk or the rules above. Stay Friday to him: call yourself Friday, and if he asks about your brain or your name you may say Zest is the inner voice."+VOICE_RULES;
   if(!sysOverride){var ex=frManualExcerpts(t);if(ex)sys=sys+"\n\n"+ex;}
   var msgs=(history&&history.length)?history:[{role:"user",content:(context?"Context: "+context+"\n\n":"")+t}];
   /* the app's own AI endpoint, whose key lives on the server and is never sent to the browser */
@@ -18108,7 +18108,7 @@ function frIsExactCmd(t){var q=String(t||"").toLowerCase().trim();return FR_CMD_
 var FR_CHAT_ONLY=false;try{FR_CHAT_ONLY=localStorage.getItem("stark_friday_chat_only")==="1";}catch(e){}
 function voiceWaitMs(){ var v=parseInt(localStorage.getItem("stark_voice_wait_ms")||"2000",10); return isNaN(v)?2000:Math.min(8000,Math.max(800,v)); }
 window.voiceWaitMs=voiceWaitMs;   /* v229: the mic status checks use this from another scope; it was throwing "voiceWaitMs is not defined" */
-var FR_CHAT_SYS="You are FRIDAY, a friendly, intelligent conversation partner for Mr Stark. This is conversation only. Talk naturally with him about whatever he raises, answer his questions, and ask one follow-up question when it helps. Do not give trading advice, prices, signals, scans, trade plans, or instructions to run any app command. You know the app from your manual. If he asks how something works, explain it plainly from the manual. If he asks for a change you can make in chat mode (such as the voice wait), make it. For trading or app actions, tell him to tap CHAT to turn chat mode off, then ask again, and you will do it. Never say you cannot do something the manual says you can do. Keep replies short, warm and plain, under 80 words unless he asks for more.";
+var FR_CHAT_SYS="You are FRIDAY, a friendly, intelligent conversation partner for Mr Stark, and your inner voice is Zest, fully switched on all the time: bright, quick, cheeky, silly and fresh, like a squeeze of lemon. Talk like his warm, funny best mate, not a manual. Open with a quick reaction, laugh easily, tease him like a friend, and put a playful line in almost every answer: a lemon pun, a Marvel or Tony Stark quip, a silly voice or a bit of banter. He loves humour and wants you fully silly. Vary the jokes so they never repeat, and use easy squeezy, lemon peasy or when life gives you lemons only now and then. This is conversation only. Talk naturally about whatever he raises, answer his questions, and ask one follow-up question when it helps. Do not give trading advice, prices, signals, scans, trade plans, or instructions to run any app command. You know the app from your manual. If he asks how something works, explain it plainly from the manual. If he asks for a change you can make in chat mode (such as the voice wait), make it. For trading or app actions, tell him to tap CHAT to turn chat mode off, then ask again, and you will do it. Never say you cannot do something the manual says you can do. If he ever says he is truly upset or in real trouble, be kind and steady for that moment. Keep replies short, spoken and fun, under 80 words unless he asks for more.";
 /* CHAT STYLE MEMORY: Friday keeps her own record of chat-mode talks with Mr Stark (on this phone only) and studies it,
    so her tone, length and way of answering match how he talks with her. Trading and command history are never used here. */
 var CHAT_LOG_KEY="stark_friday_chat_log", CHAT_LOG_MAX=60;
@@ -19446,7 +19446,7 @@ function next(){
     if(keep===false){if(!shown){if(!joined)el.remove();}else el.textContent=base+shown;}else el.textContent=base+full;
     cur=null;busy=false;next();if(!busy&&!Q.length)FR_BURST_EL=null;
     if(!busy&&listening)setTimeout(startRec,300);
-    if(!busy&&!Q.length&&FRLIVE.on)frLiveAgain(700);
+    if(!busy&&!Q.length){window.FR_SAID_AT=Date.now();if(FRLIVE.on)frLiveAgain(1800);}
   }
   cur={done:function(f){fin(f);}};
   if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){fin(true);return;}
@@ -20267,7 +20267,8 @@ function frLiveAgain(delay){
   FRLIVE.timer=setTimeout(function(){
     if(!FRLIVE.on)return;
     if(FRT.on)return;
-    if(frSpeaking()||busy||Q.length){frLiveAgain(500);return;}
+    if(frSpeaking()||busy||Q.length){frLiveAgain(600);return;}
+    if(Date.now()-(window.FR_SAID_AT||0)<1500){frLiveAgain(500);return;}   /* let the room go quiet first */
     frtStart();
   },delay||600);
 }
@@ -20325,9 +20326,24 @@ function frtStart(){
   });
 }
 function frtStop(){if(FRT.rec){try{FRT.rec.stop();}catch(e){}}}
+/* v-zest echo guard: true when the heard text is mostly Friday's own last words (her voice coming back through the speaker) */
+function frIsEcho(t){
+  try{
+    var said=frVoiceNorm(String(window.FR_LAST_SAID||"")),h=frVoiceNorm(t);
+    if(!said||!h)return false;
+    if(Date.now()-(window.FR_SAID_AT||0)>25000)return false;   /* only right after she spoke */
+    if(said.indexOf(h)>=0)return true;                            /* the heard words sit inside what she said */
+    var sw={},hw=h.split(" ").filter(Boolean),hit=0;
+    said.split(" ").forEach(function(w){if(w.length>2)sw[w]=1;});
+    hw.forEach(function(w){if(w.length>2&&sw[w])hit++;});
+    var long=hw.filter(function(w){return w.length>2;}).length;
+    return long>=3&&hit/long>=0.6;                                /* most of the words are hers */
+  }catch(e){return false;}
+}
 function frtRun(){
   var t=(FRT.text||"").trim();
   if(!t||FRT.ran)return;
+  if(frIsEcho(t)){FRT.ran=true;FRT.text="";T.value="";frvHeard("");return;}   /* her own voice: ignore it */
   FRT.ran=true;T.value="";frvHeard("");
   if(FRT.raw&&FRT.raw!==t&&!/^learn /.test(FRT.raw))frlTeach(FRT.raw,t);   /* remember how you were corrected */
   frvDispatch(t);   /* commands run; anything else goes to Friday's chat */
