@@ -9978,7 +9978,7 @@ brainIndex();
     if (!g.plan) return "";
     var p = g.plan;
     return s + " " + (p.long ? "long" : "short") + " plan. " + "Entry " + tgFmt(p.entry) +
-      ", stop " + tgFmt(p.stop) + " (" + p.stopLabel + "), target " + tgFmt(p.tgt) + " (R:R 1:1, measured from the last closed daily close). Size it from the distance between entry and stop.";
+      ", stop " + tgFmt(p.stop) + " (" + p.stopLabel + "), target " + tgFmt(p.tgt) + " (target 1.5 ATR from entry, measured from the last closed daily close). Size it from the distance between entry and stop.";
   }
   function tgAct(s, act) {
     var g = tradeGuide(s);
@@ -11662,7 +11662,7 @@ brainIndex();
     var sa = null; try { sa = window.StarkSmartAnalysis && window.StarkSmartAnalysis.signalFor ? window.StarkSmartAnalysis.signalFor(s) : null; } catch (e) { sa = null; }
     var pl = sa && sa.forecast && sa.forecast.plan ? sa.forecast.plan : null;
     if (!pl) return null;
-    return { entry: pl.entry, stop: pl.stop, tgt: pl.t1, tgtLabel: "Target 1:1 (Smart Analysis)" + (pl.waiting ? " PLAN ONLY" : "") };
+    return { entry: pl.entry, stop: pl.stop, tgt: pl.t1, tgtLabel: "Target 1.5 ATR (Smart Analysis)" + (pl.waiting ? " PLAN ONLY" : "") };
   }
   function smartPageHtml(s) {
     try { return '' + window.StarkSmartAnalysis.detailHtml(s); } catch (e) { return '<p class="cmp-note">Smart Analysis could not draw: ' + esc(String(e && e.message ? e.message : e)) + '</p>'; }
@@ -13267,10 +13267,10 @@ brainIndex();
     if (stop == null || !isFinite(stop)) stop = side > 0 ? entry - (tm.atr || 0) : entry + (tm.atr || 0);
     var risk = Math.abs(entry - stop);
     if (!(risk > 0)) return null;
-    var t15 = entry + side * 1 * risk, t5 = entry + side * 2 * risk;
+    var t15 = entry + side * 1.5 * ((tm && tm.atr) || risk), t5 = entry + side * 2 * risk;
     var setup = setupName(s, side, tm);
     return { setup: setup, entry: entry, stop: stop, t15: t15, t5: t5,
-      text: "Setup: " + setup + ". Entry " + fmtPrice(entry) + ", stop " + fmtPrice(stop) + ", target 1:1 " + fmtPrice(t15) + ", target 1:2 " + fmtPrice(t5) + "." };
+      text: "Setup: " + setup + ". Entry " + fmtPrice(entry) + ", stop " + fmtPrice(stop) + ", target 1.5 ATR " + fmtPrice(t15) + ", target 1:2 " + fmtPrice(t5) + "." };
   }
   function alertUser(list) {        // one message, one vibration, one notification for everything that changed
     list = list || [];   /* v397: the CONFIRMED TRADE NOW / REVERSAL label gates alerts upstream */
@@ -13963,7 +13963,7 @@ brainIndex();
       atr: atr, lean: C > 8 ? "up" : C < -8 ? "down" : "sideways",
       day: [p - atr * 0.9 + (C / 100) * atr * 0.25, p + atr * 0.9 + (C / 100) * atr * 0.25],
       week: [p - atr * 2.2 + (C / 100) * atr, p + atr * 2.2 + (C / 100) * atr],
-      plan: dir ? { dir: dir > 0 ? "BUY" : "SELL", entry: e, stop: stopAt, t1: e + dir * rk * 1, t2: e + dir * rk * 2, stopLabel: viaPb ? (stopLbl || "beyond the last pullback candle") : "1.5 × range" } : null
+      plan: dir ? { dir: dir > 0 ? "BUY" : "SELL", entry: e, stop: stopAt, t1: e + dir * 1.5 * atr, t2: e + dir * rk * 2, stopLabel: viaPb ? (stopLbl || "beyond the last pullback candle") : "1.5 × range" } : null
     };
   }
 
@@ -14479,7 +14479,7 @@ brainIndex();
     var f = r.factors, g = function (k) { return f[k] ? (f[k].score > 0 ? "+" : "") + f[k].score : "n/a"; };
     var s = (r.tradeNow ? "STRONG " + (/BUY/.test(r.signal) ? "BUY" : "SELL") + ", " + r.tradeMsg.toLowerCase() + ". " : "") + r.signal + " " + r.name + " at " + saFmt(r.price) + ". Score " + (r.score > 0 ? "+" : "") + r.score + ", agreement " + r.confidence + "%. Performance " + g("perf") + ", chart " + g("chart") + ", candlesticks " + g("candle") + ", news " + g("news") + ", volume " + g("vol") + ".";
     if (r.candles.length) s += " Candles: " + r.candles.map(function (p) { return p.name; }).join(", ") + ".";
-    if (r.forecast && r.forecast.plan) s += " Stop " + saFmt(r.forecast.plan.stop) + (r.forecast.plan.stopLabel ? " (" + r.forecast.plan.stopLabel + ")" : "") + ", target 1:1.5 " + saFmt(r.forecast.plan.t1) + ", target 1:3 " + saFmt(r.forecast.plan.t2) + ".";
+    if (r.forecast && r.forecast.plan) s += " Stop " + saFmt(r.forecast.plan.stop) + (r.forecast.plan.stopLabel ? " (" + r.forecast.plan.stopLabel + ")" : "") + ", target 1.5 ATR " + saFmt(r.forecast.plan.t1) + ", target 1:3 " + saFmt(r.forecast.plan.t2) + ".";
     if (r.notes.length) s += " Notes: " + r.notes.join(" ");
     return s.slice(0, 700);
   }
