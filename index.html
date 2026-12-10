@@ -3031,7 +3031,7 @@ brainIndex();
     }).then(function (t) {
       var rows = stParse(t).filter(function (b) { return b && b.c > 0; });
       if (rows.length < 30) return false;
-      W.hist[s] = { daily: rows, hourly: [] }; W.histAt[s] = Date.now();
+      W.hist[s] = { daily: window.volKeep(s, rows), hourly: [] }; W.histAt[s] = Date.now();
       if (!W.quotes[s] || W.quotes[s].err) {
         W.quotes[s] = { price: rows[0].c, change: rows.length > 1 ? rows[0].c - rows[1].c : null,
           dayPct: rows.length > 1 ? (rows[0].c - rows[1].c) / rows[1].c * 100 : null, src: "Stooq (daily)", at: Date.now() };
@@ -3195,7 +3195,7 @@ brainIndex();
         var b = eodBuild(j);
         if (b) {
           W.quotes[s] = { price: b.q.price, change: b.q.change, dayPct: b.q.dayPct, src: "EODHD", asOf: b.q.asOf, at: Date.now() };
-          W.hist[s] = { daily: b.daily, hourly: [] }; W.histAt[s] = Date.now();
+          W.hist[s] = { daily: window.volKeep(s, b.daily), hourly: [] }; W.histAt[s] = Date.now();
         } else W.quotes[s] = { err: "EODHD has no data for " + s };
         if (b && !hasVol(b.daily)) W.quotes[s].noVol = true;   // no usable volume from EODHD: Yahoo gets this one too
       }, function (e) {
@@ -3268,6 +3268,24 @@ brainIndex();
 
   /* v432: real daily volume for stocks whose Yahoo history came back without it. Stooq's daily CSV carries the traded volume,
      so it is read for each such stock, one at a time, and the volume is matched to the same trading day. */
+  /* volume kept by symbol and day, so a history reload (every 30 minutes, or on Refresh) does not wipe it */
+  window.VOLKEEP = window.VOLKEEP || {};
+  window.volKeep = function (s, daily) {
+    try {
+      var m = window.VOLKEEP[s];
+      if (!m || !daily) return daily;
+      daily.forEach(function (b) {
+        if (b && !(b.v > 0)) { var v = m[Math.floor(b.t / 864e5)]; if (v > 0) b.v = v; }
+      });
+    } catch (e) {}
+    return daily;
+  };
+  window.volRemember = function (s, daily) {
+    try {
+      var m = window.VOLKEEP[s] = window.VOLKEEP[s] || {};
+      (daily || []).forEach(function (b) { if (b && b.v > 0 && !isNaN(b.t)) m[Math.floor(b.t / 864e5)] = b.v; });
+    } catch (e) {}
+  };
   function volHasN(s) { var k = 0; (((W.hist[s] || {}).daily) || []).forEach(function (b) { if (b && b.v > 0) k++; }); return k; }
   function volMerge(s, rows) {
     var h = W.hist[s], have = h && h.daily && h.daily.length, byDay = {}, n = 0;
@@ -3276,9 +3294,10 @@ brainIndex();
       if (/^[A-Z]{3}\/[A-Z]{3}$/.test(s)) return false;   /* v448: forex is hourly only */
       var all = rows.filter(function (r) { return r && r.c > 0; });
       if (!all.length) return false;
-      W.hist[s] = { daily: all, hourly: [] }; W.histAt[s] = Date.now(); return true;
+      W.hist[s] = { daily: all, hourly: [] }; W.histAt[s] = Date.now(); window.volRemember(s, all); return true;
     }
     h.daily.forEach(function (b) { var k = Math.floor(b.t / 864e5); if (byDay[k] != null && !(b.v > 0)) { b.v = byDay[k]; n++; } });
+    window.volRemember(s, h.daily);
     return n > 0;
   }
   var FX_FUT = { EUR: "6E", GBP: "6B", JPY: "6J", AUD: "6A", NZD: "6N", CAD: "6C", CHF: "6S", MXN: "6M", BRL: "6L" };
@@ -5876,7 +5895,7 @@ brainIndex();
           var bars = daily[s];
           if (bars && bars.length) {
             var h = W.hist[s] || { daily: [], hourly: [] };
-            h.daily = bars.map(function (b) { return { t: Date.parse(b.t), c: b.c, o: b.o, h: b.h, l: b.l, v: b.v }; }).reverse();
+            h.daily = window.volKeep(s, bars.map(function (b) { return { t: Date.parse(b.t), c: b.c, o: b.o, h: b.h, l: b.l, v: b.v }; }).reverse());
             W.hist[s] = h; W.histAt[s] = Date.now();
           }
         });
@@ -6090,7 +6109,7 @@ brainIndex();
     var r = HSRV[s];
     if (!r || !r.d || !r.d.length || Date.now() - r.at >= HIST_TTL) return false;
     if (W.hist[s] && (W.histAt[s] || 0) >= r.at) return false;
-    W.hist[s] = { daily: histBarsIn(r.d), hourly: (W.hist[s] && W.hist[s].hourly) || [], etf: !!r.etf };
+    W.hist[s] = { daily: window.volKeep(s, histBarsIn(r.d)), hourly: (W.hist[s] && W.hist[s].hourly) || [], etf: !!r.etf };
     W.histAt[s] = r.at;
     hsrvPushed[s] = histSig(s);   // it came from the server, so it is not sent back
     return true;
@@ -6537,7 +6556,7 @@ brainIndex();
             var d = fxPair(s);
             if (!d.length) return;
             W.quotes[s] = { price: d[0].c, change: d.length > 1 ? d[0].c - d[1].c : null, dayPct: d.length > 1 ? (d[0].c - d[1].c) / d[1].c * 100 : null, src: "ECB daily rate (not live)", at: Date.now(), daily: true };
-            W.hist[s] = { daily: d, hourly: [] }; W.histAt[s] = Date.now();
+            W.hist[s] = { daily: window.volKeep(s, d), hourly: [] }; W.histAt[s] = Date.now();
             delete W.pending[s];   // not marked done: the live feeds still get their turn on every refresh
           });
         } catch (e) { fxErr = e.message + " (using other sources)"; }
