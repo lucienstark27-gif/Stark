@@ -7457,7 +7457,7 @@ brainIndex();
       }
       var head = '<button class="ghead" data-g="' + g.id + '" aria-expanded="' + isOpen + '"><span class="gl"><span class="gt"><span class="chev">▸</span> ' + esc(g.title) + '</span>' + confSum + '<span class="meta">' + meta + "</span></span></button>";
       /* stock categories live behind their market clock: hidden from the main list until the clock is tapped (the header stays in the page so the clock can open it) */
-      var stockHide = /^Stock CFDs/.test(g.title) && !isOpen;
+      var stockHide = false;   /* v513: every category shows its instruments again; the market clocks still open and close them */
       return '<div class="group' + (stockHide ? " stk-hide" : "") + '">' + head + '<div class="gbody' + (isOpen ? " on" : "") + '">' + body + "</div></div>";
     }).join("");
     /* keep the reader's place: the list is rebuilt on every refresh, and the page can jump while it is rewritten */
@@ -8239,7 +8239,7 @@ brainIndex();
       MT_AVG = signalPeriods(perfF).length ? avgMove(perfF) : null;
       /* the trade plan goes on the picture too: entry, stop and the 1:1 target, from the same plan as the text */
       var pl = null; try { pl = (side === 1 || side === -1) ? signalPlanOf(sym, side) : null; } catch (e) { pl = null; }
-      var lv = pl ? { entry: pl.entry, stop: pl.stop, tgt: pl.t5 } : null;
+      var lv = pl ? { entry: pl.entry, stop: pl.stop, tgt: pl.t15, tgtLabel: "Target 1.5 ATR" } : null;   /* v514: the chart target is the 1.5 ATR target, the same as the trade plan text */
       var view = { key: "auto", n: 120, off: -Math.round(120 * 0.2), cross: null, prep: mtPrep(daily), title: sym + " · 1D", note: "", py: 1, pm: null, range: null, levels: lv };
       var inner = mtDraw(view);
       if (inner) xml = '<svg xmlns="http://www.w3.org/2000/svg" width="' + MT_W + '" height="' + MT_H + '" viewBox="0 0 ' + MT_W + ' ' + MT_H + '" style="background:#000;font-family:Arial,sans-serif">' + inner + "</svg>";
