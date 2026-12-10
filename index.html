@@ -18302,20 +18302,22 @@ function frAsk(t){
   try{snap.push("Screen: "+(tb?tb.textContent.trim():"main"));}catch(e){}
   try{var w=fbWxLine();if(w)snap.push("Weather: "+w);}catch(e){}
   try{snap.push("Markets: "+marketsLine());}catch(e){}
+  /* live chart: when a chart is open, Friday gets its live readings with every question */
+  try{var A_=window.STARK_API,ov_=document.getElementById("ov");if(A_&&ov_&&ov_.classList.contains("on")){var sy_=A_.openSym();if(typeof sy_==="string"&&sy_){snap.push(frChartContext({s:sy_,n:(A_.forecastName&&A_.forecastName(sy_))||sy_}));}}}catch(e){}
   frVerifiedAnswer(t,snap.join(" | "),lib)
     .then(function(a){th.remove();remember(t,a,null);frLearn(t,a);reply(a);})
     .catch(function(){th.remove();if(lib){remember(t,lib,null);reply(lib);}else frTalk(t);});
 }
 /* Groq answers the exact question, then Groq checks its own draft against that question before Friday says it */
 function frVerifiedAnswer(q,context,lib){
+  /* one live call per question, with the recent conversation, so replies come back quickly and follow on from what was said */
   var hint=lib?"\nRelevant lesson from Friday's library (use it only if it fits the question): "+lib:"";
-  var ask="Answer exactly the question or request Mr Stark asked, and nothing else. Use only the context and facts given. If he asked to be taught, teach it in short steps. If you do not know, say so in one sentence. Keep it under 90 words unless he asked for more.";
-  return frAIAnswer(ask+"\n\nQuestion: "+q,context+hint,null,null).then(function(j){
-    var draft=j.answer;
-    var checkSys="You are the checker for FRIDAY, assistant to Mr Stark. You receive his exact question, the context, and a draft answer. Check the draft: does it answer exactly the question asked, with nothing unrelated; does every number and fact come from the context or is well known; does it avoid claiming things it cannot know, such as his broker account? If the draft passes, reply with the draft word for word. If not, reply with a corrected answer. Reply with the final answer only, in plain speech, with no notes about checking.";
-    return frAIAnswer("QUESTION: "+q+"\n\nCONTEXT: "+context+hint+"\n\nDRAFT ANSWER: "+draft,null,null,null,checkSys)
-      .then(function(c){return (c&&c.answer)||draft;},function(){return draft;});
-  });
+  var ask="Answer exactly the question or request Mr Stark asked, and nothing else. Use only the context and facts given. If he asked to be taught, teach it in short steps. If you do not know, say so in one sentence. Keep it under 90 words unless he asked for more. Speak in plain sentences: no lists, headings or markdown.";
+  var prompt=ask+"\n\nContext: "+context+hint+"\n\nQuestion: "+q;
+  var hist=frHistory(q);
+  if(hist.length)hist[hist.length-1].content=prompt;
+  else hist=[{role:"user",content:prompt}];
+  return frAIAnswer(prompt,null,hist,null).then(function(j){return (j&&j.answer)||"";});
 }
 var FR_NAV_PENDING=null;   /* a navigation request waiting for your yes */
 /* reads the screen first, so you can decide: the command on this screen, or a move to another page */
