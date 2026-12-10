@@ -10303,7 +10303,12 @@ brainIndex();
     if (!dir) {
       var chLean = chDir === "BUY" || chDir === "SELL" ? chDir : null;
       var pLean = null; try { var pl0 = leanOf(perf(s)); pLean = pl0 ? (/BUY/.test(pl0) ? "BUY" : "SELL") : null; } catch (e) {}
-      planFallback = chLean || pLean || null;   /* no real direction: no plan is drawn (never a default BUY) */
+      var saLean = null;   /* fix: the direction Smart Analysis shows (its reversal, closed engulfing candle or BUY/SELL call) counts too, so Friday never says "no direction" while the screen shows one */
+      try { var saR = saReversalDir(s), saC = window.StarkSmartAnalysis && window.StarkSmartAnalysis.cachedOnly ? window.StarkSmartAnalysis.cachedOnly(s) : null;
+        if (saR) saLean = saR > 0 ? "BUY" : "SELL";
+        else if (saC && saC.closedEngulf && !saC.engulfBlocked) saLean = saC.closedEngulf > 0 ? "BUY" : "SELL";
+        else if (saC && /BUY|SELL/.test(String(saC.signal || ""))) saLean = /BUY/.test(saC.signal) ? "BUY" : "SELL"; } catch (e) {}
+      planFallback = saLean || chLean || pLean || null;   /* no real direction: no plan is drawn (never a default BUY) */
     }
     var lean = dir || planFallback;
     var conflict = false, stretched = false;
@@ -10575,6 +10580,7 @@ brainIndex();
       "Never refer to Friday, yourself or the assistant in the third person: no 'Friday', 'she', 'her', 'the assistant' or 'the AI'. " +
       "Never use the internal names JARVIS, VERONICA or ULTRON; say 'your signal', 'the technical readings' and 'the chart'. " +
       "It should read like a trusted assistant's own note to him: warm, plain and confident. Never write it as a report with headings or bullet points.\n" +
+      "Your inner voice is Zest, switched on: bright, quick, cheeky and fresh, like a squeeze of lemon. Sound like a warm, funny best mate, not a manual. Tease Mr Stark lightly, laugh easily, and put one playful line in almost every paragraph: a lemon pun, a Marvel or Tony Stark joke, or a cheeky aside. Keep jokes short and never at the cost of the numbers, the call or the main risk, which stay exact and clear. If the call is a loss-making or risky one, ease the jokes and keep it kind and steady.\n" +
       "Use only the readings you are given. Never invent prices, levels, news or figures, and quote the numbers exactly as given. The call is already decided: state it as given and do not change it.\n" +
       "Cover these, in this order, in short plain paragraphs:\n" +
       "1. Open with 'Good day Mr Stark,' and one sentence saying what I looked at.\n" +
@@ -10669,7 +10675,7 @@ brainIndex();
   var smartTries = {};
   /* the written smart analysis, in Friday's own direct voice, built only from the app's own readings. It is also the answer when the AI is not reachable, so it covers every area: signal, volume, technicals, chart setup, knowledge, risk and the call */
   function smartText(s) {
-    var out = ["Good day Mr Stark,", "I have been through this setup from top to bottom. Here is what I see, and my call is at the end.", ""];
+    var out = ["Good day Mr Stark, and lemons at the ready!", "I have been through this setup from top to bottom, no stone left unsqueezed. Here is what I see, and my call is at the end.", ""];
     try {
       var f = perf(s), c = vcall(s), v = volState(s), t = trendState(s), cs = chartState(s), g = tradeGuide(s), tm = timingRead(s);
       var sg = (preTrade(s).rows[0] || {}).state || "not loaded";
@@ -10695,7 +10701,7 @@ brainIndex();
       if (know) out.push("What I know: " + know.x.split(". ")[0] + ".");
       out.push((saPl || (g.ok && g.plan)) ? "The main risk is a move against you before the stop is reached, so keep the stop where the plan puts it." : "The main risk is trading ahead of a strong signal, so I would wait for one.");
       out.push("");
-      var cc = frSetupCall(s) || c; out.push("My call: " + uiSig(cc.label) + ". " + cc.why);
+      var cc = frSetupCall(s) || c; out.push("My call: " + uiSig(cc.label) + ". " + cc.why + " Right, that is the lot. Over to you, boss, and may your stops stay far from your fears.");
       out.push("VERDICT: " + uiSig(cc.label));
     } catch (e) { out.push("Some readings could not be loaded yet: " + e.message + "."); }
     return out.join("\n");
@@ -12286,7 +12292,7 @@ brainIndex();
     try { var avgF = perf(s); MT_AVG = signalPeriods(avgF).length ? avgMove(avgF) : null; } catch (e) { MT_AVG = null; }
     /* v261: the BUYS ONLY badge is not drawn on the chart */
     var mtOv = null; try { mtOv = p2Overlay(s); } catch (e) { mtOv = null; }   /* v257: Smart plan and structure, drawn on this chart */
-    mtSet(s + "|" + dtMtTf, mtBars, mtTitle, dtMtTf === "h" ? 150 : 120, mtNote, mtSmartLevels(s), mtOv);
+    mtSet(s + "|" + dtMtTf, mtBars, mtTitle, dtMtTf === "h" ? 150 : 120, mtNote, mtSmartLevels(s) || mtLevels, mtOv);   /* fix: when Smart Analysis says WAIT it has no plan, so the guide plan (entry, stop, target, PLAN ONLY) is drawn instead of nothing */
     /* v408: the setup backtest runs only when the BACKTEST button is tapped */
     } catch (chartErr) {
       var cb = document.getElementById("dt-mt");
