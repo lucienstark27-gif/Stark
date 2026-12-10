@@ -15511,6 +15511,39 @@ brainIndex();
     } else SIG_CHECK.tries = 0;
   }
   setInterval(function () { checkSignals(false); }, 3600e3);   /* v312: automatic check every hour */
+  /* v500 MARKET OPEN: when a stock market opens (US 09:30 New York, UK 08:00 London, weekdays), clear today's
+     signal-sent markers and run a full signal check, so the open sends its signals again even if already sent today. */
+  (function marketOpenScan() {
+    var OPENS = [{ name: "US", tz: "America/New_York", mins: 9 * 60 + 30 }, { name: "UK", tz: "Europe/London", mins: 8 * 60 }];
+    var fired = {};
+    function parts(tz) {
+      var o = {};
+      new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, year: "numeric", month: "2-digit", day: "2-digit" })
+        .formatToParts(new Date()).forEach(function (p) { o[p.type] = p.value; });
+      return o;
+    }
+    function clearToday(key) {
+      try {
+        var today = new Date().toISOString().slice(0, 10), m = JSON.parse(localStorage.getItem(key) || "{}") || {};
+        Object.keys(m).forEach(function (k) { if (k.indexOf(today) !== -1 || m[k] === today) delete m[k]; });
+        localStorage.setItem(key, JSON.stringify(m));
+      } catch (e) {}
+    }
+    setInterval(function () {
+      if (document.hidden) return;
+      OPENS.forEach(function (mk) {
+        var o = parts(mk.tz);
+        if (o.weekday === "Sat" || o.weekday === "Sun") return;
+        var now = (+o.hour % 24) * 60 + (+o.minute), id = mk.name + " " + o.year + "-" + o.month + "-" + o.day;
+        if (now < mk.mins || now >= mk.mins + 5 || fired[id]) return;
+        fired[id] = 1;
+        clearToday("stark_strong_sent");
+        clearToday("stark_scan_sent");
+        clearToday("stark_chart_scan_sent");
+        setTimeout(function () { try { checkSignals(true); } catch (e) {} }, 60000);   /* one minute for fresh quotes */
+      });
+    }, 15000);
+  })();
   setTimeout(updateSigCounter, 1500);
 
   function smartStrongSweep() {
