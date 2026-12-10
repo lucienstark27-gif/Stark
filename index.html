@@ -6662,18 +6662,13 @@ brainIndex();
   }
   /* v490: the Smart Analysis reading for a symbol (null when it has none yet) */
   function saCatLabel(sym) {
+    /* v512: the category rows and their counts show EXACTLY the Smart Analysis signal (its own gates already applied) */
     try {
       var SAx = window.StarkSmartAnalysis, r = SAx && SAx.cachedOnly ? SAx.cachedOnly(sym) : null;
       var sg = r && r.signal;
-      if (!sg || sg === "NO DATA") return null;
-      sg = String(sg);
-      var want = /BUY/.test(sg) ? 1 : /SELL/.test(sg) ? -1 : 0;
-      if (!want) return sg;
-      /* v501: a BUY or SELL shows only when the performance periods agree in that direction AND an engulfing candle triggers it;
-         otherwise it reads WAIT, so the label never contradicts the performance columns */
-      var ok = perfSide(sym) === (want > 0 ? "BUY" : "SELL") && !!r.engulfTrigger;
-      return ok ? sg : "WAIT";
-    } catch (e) { return null; }
+      if (!sg || sg === "NO DATA") return "WAIT";
+      return String(sg);
+    } catch (e) { return "WAIT"; }
   }
   function rowSignalCellBase(f, s, g) {
     var sa = saCatLabel(s);
@@ -14285,6 +14280,14 @@ brainIndex();
         else if (res.closedEngulf && !res.engulfBlocked) dirCh = res.closedEngulf > 0 ? 1 : -1;
         else if (typeof signalIsFresh === "function") { if (signalIsFresh(s, 1)) dirCh = 1; else if (signalIsFresh(s, -1)) dirCh = -1; }
         if (dirCh !== sdS) { res.notes.push("No " + (sdS > 0 ? "buy" : "sell") + " trade setup on the chart, so the call stays WAIT (a " + sig + " needs a chart setup in the same direction)."); sig = "WAIT"; }
+      }
+    } catch (e) {}
+    /* v511: ENGULFING FIRST for every Smart Analysis signal. A BUY or SELL stays a signal only while an engulfing candle
+       in that direction is forming or has formed. Otherwise the call is WAIT, whatever the other checks say. */
+    try {
+      if (/BUY|SELL/.test(sig)) {
+        var egN = engulfing(s), egWant = /BUY/.test(sig) ? "BUY" : "SELL";
+        if (!egN || egN.dir !== egWant) { res.notes.push("No " + (egWant === "BUY" ? "bullish" : "bearish") + " engulfing candle yet, so the call stays WAIT."); sig = "WAIT"; }
       }
     } catch (e) {}
     /* v501: PERFORMANCE FIRST. Smart Analysis's BUY or SELL needs every performance period to agree in that direction.
