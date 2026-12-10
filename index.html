@@ -7828,7 +7828,11 @@ brainIndex();
         var lab = saCatLabel(it[1]);
         if (!lab) return;
         if (/BUY|SELL/.test(lab)) ROWSIG[g.id + "|" + it[1]] = lab;
-        if (lab === "STRONG BUY") cBuy++; else if (lab === "STRONG SELL") cSell++;
+        /* v520: count only what the panel lists (same send gate as confirmedTradesLive), so the header and the panel agree */
+        if (lab === "STRONG BUY" || lab === "STRONG SELL") {
+          var sendD = null; try { sendD = saSendOf(srd0(it[1])); } catch (e) { sendD = null; }
+          if (sendD && sendD.side > 0) cBuy++; else if (sendD && sendD.side < 0) cSell++;
+        }
       });
       var fdB = 0, fdS = 0;   /* strong buys and sells: counted from each instrument's live signal, the same reading the rows use */
       g.items.forEach(function (it) { var sy = it[1]; if (!sy) return; try { var sg2 = signal(perf(sy)) || ""; if (sg2 === "STRONG BUY") fdB++; else if (sg2 === "STRONG SELL") fdS++; } catch (e) {} });
