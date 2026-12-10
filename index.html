@@ -8093,7 +8093,7 @@ brainIndex();
       var LL = v.levels, rows = [
         { p: LL.entry, c: "#b2b5be", t: "Entry", dash: "4 3" },
         { p: LL.stop, c: "#f23645", t: "Stop", dash: "" },
-        { p: LL.tgt, c: "#089981", t: LL.tgtLabel || "Target 1:5", dash: "" }
+        { p: LL.tgt, c: "#089981", t: LL.tgtLabel || "Target 1:1", dash: "" }
       ];
       rows.forEach(function (o) {
         if (!isNum(o.p)) return;
@@ -8242,7 +8242,7 @@ brainIndex();
       var perfF = perf(sym);
       MT_W = 900; MT_H = hPx || 1000; MT_FS = 15; MT_PADR = 80; MT_VOLH = Math.round(MT_H * 0.14);
       MT_AVG = signalPeriods(perfF).length ? avgMove(perfF) : null;
-      /* the trade plan goes on the picture too: entry, stop and the 1:5 target, from the same plan as the text */
+      /* the trade plan goes on the picture too: entry, stop and the 1:1 target, from the same plan as the text */
       var pl = null; try { pl = (side === 1 || side === -1) ? signalPlanOf(sym, side) : null; } catch (e) { pl = null; }
       var lv = pl ? { entry: pl.entry, stop: pl.stop, tgt: pl.t5 } : null;
       var view = { key: "auto", n: 120, off: -Math.round(120 * 0.2), cross: null, prep: mtPrep(daily), title: sym + " · 1D", note: "", py: 1, pm: null, range: null, levels: lv };
@@ -9378,19 +9378,22 @@ brainIndex();
      or beyond any later candle that went further, plus a 0.1 ATR buffer. A stop closer than 0.3 ATR is moved out to 0.3 ATR (inside normal
      noise); farther than 4 ATR, or no pullback candle found, returns null and the caller keeps its older rule. */
   function pullbackStop(bars, long, entry, atr) {
+    /* v510: the STOP sits beyond the LAST SWING (last confirmed swing low for a buy, swing high for a sell),
+       with a buffer of a quarter of an ATR so ordinary noise does not take it out too soon. */
     try {
-      var b = saFillBars(bars || []); if (b.length < 3 || !(atr > 0) || !isFinite(entry)) return null;
-      var k = -1;
-      for (var i = b.length - 1; i >= Math.max(0, b.length - 30); i--) { if (long ? b[i].c < b[i].o : b[i].c > b[i].o) { k = i; break; } }   /* v449: searches the last 30 closed candles */
-      if (k < 0) return null;
-      var ext = long ? Infinity : -Infinity;
-      for (var j = k; j < b.length; j++) ext = long ? Math.min(ext, b[j].l) : Math.max(ext, b[j].h);
-      var stop = long ? ext - 0.1 * atr : ext + 0.1 * atr, dist = Math.abs(entry - stop);
-      /* v449: the stop ALWAYS sits behind the last pullback candle. A wide stop is kept and labelled, not swapped for another rule. */
-      if (dist < 0.3 * atr) stop = long ? entry - 0.3 * atr : entry + 0.3 * atr;
-      if (!(long ? stop < entry : stop > entry)) return null;   /* price has already closed through that candle: no valid stop from it */
+      var b = saFillBars(bars || []); if (b.length < 12 || !(atr > 0) || !isFinite(entry)) return null;
+      var pts = swingPoints(b), want = long ? "L" : "H", sw = null;
+      for (var i = pts.length - 1; i >= 0; i--) {
+        var q = pts[i];
+        if (q.type !== want) continue;
+        if (long ? q.p < entry : q.p > entry) { sw = q; break; }
+      }
+      if (!sw) return null;
+      var stop = long ? sw.p - 0.25 * atr : sw.p + 0.25 * atr, dist = Math.abs(entry - stop);
+      if (dist < 0.5 * atr) stop = long ? entry - 0.5 * atr : entry + 0.5 * atr;
+      if (!(long ? stop < entry : stop > entry)) return null;
       var wide = Math.abs(entry - stop) > 4 * atr;
-      return { stop: stop, at: b[k].t, wide: wide, label: (long ? "below" : "above") + " the last pullback candle" + (wide ? " (wide: " + (Math.abs(entry - stop) / atr).toFixed(1) + " ATR)" : "") };
+      return { stop: stop, at: b[sw.i] ? b[sw.i].t : null, wide: wide, label: (long ? "below" : "above") + " the last swing " + (long ? "low" : "high") + (wide ? " (wide: " + (Math.abs(entry - stop) / atr).toFixed(1) + " ATR)" : "") };
     } catch (e) { return null; }
   }
   window.pullbackStop = pullbackStop;
@@ -9980,7 +9983,7 @@ brainIndex();
     if (!g.plan) return "";
     var p = g.plan;
     return s + " " + (p.long ? "long" : "short") + " plan. " + "Entry " + tgFmt(p.entry) +
-      ", stop " + tgFmt(p.stop) + " (" + p.stopLabel + "), target " + tgFmt(p.tgt) + " (R:R 1:1.5, measured from the last closed daily close). Size it from the distance between entry and stop.";
+      ", stop " + tgFmt(p.stop) + " (" + p.stopLabel + "), target " + tgFmt(p.tgt) + " (R:R 1:1, measured from the last closed daily close). Size it from the distance between entry and stop.";
   }
   function tgAct(s, act) {
     var g = tradeGuide(s);
@@ -11664,7 +11667,7 @@ brainIndex();
     var sa = null; try { sa = window.StarkSmartAnalysis && window.StarkSmartAnalysis.signalFor ? window.StarkSmartAnalysis.signalFor(s) : null; } catch (e) { sa = null; }
     var pl = sa && sa.forecast && sa.forecast.plan ? sa.forecast.plan : null;
     if (!pl) return null;
-    return { entry: pl.entry, stop: pl.stop, tgt: pl.t1, tgtLabel: "Target 1:1.5 (Smart Analysis)" + (pl.waiting ? " PLAN ONLY" : "") };
+    return { entry: pl.entry, stop: pl.stop, tgt: pl.t1, tgtLabel: "Target 1:1 (Smart Analysis)" + (pl.waiting ? " PLAN ONLY" : "") };
   }
   function smartPageHtml(s) {
     try { return '' + window.StarkSmartAnalysis.detailHtml(s); } catch (e) { return '<p class="cmp-note">Smart Analysis could not draw: ' + esc(String(e && e.message ? e.message : e)) + '</p>'; }
@@ -13242,7 +13245,7 @@ brainIndex();
     fired.forEach(function (f) { try { strongFire(f[0], /BUY/.test(f[1]) ? 1 : -1, f[1], f[2]); } catch (e) {} });
   }
   function alertsOn() { try { return localStorage.getItem("stark_alerts") === "on"; } catch (e) { return false; } }
-  /* the chart setup behind a signal, and its trade plan: entry, stop, and the 1:1.5 and 1:5 targets. Built from the chart reading. */
+  /* the chart setup behind a signal, and its trade plan: entry, stop, and the 1:1 and 1:2 targets. Built from the chart reading. */
   function groupOf(s) {
     var out = "";
     allGroups().forEach(function (g) { if (!out && g.items.some(function (it) { return it[1] === s; })) out = g.title || g.id; });
@@ -13269,10 +13272,10 @@ brainIndex();
     if (stop == null || !isFinite(stop)) stop = side > 0 ? entry - (tm.atr || 0) : entry + (tm.atr || 0);
     var risk = Math.abs(entry - stop);
     if (!(risk > 0)) return null;
-    var t15 = entry + side * 1.5 * risk, t5 = entry + side * 5 * risk;
+    var t15 = entry + side * 1 * risk, t5 = entry + side * 2 * risk;
     var setup = setupName(s, side, tm);
     return { setup: setup, entry: entry, stop: stop, t15: t15, t5: t5,
-      text: "Setup: " + setup + ". Entry " + fmtPrice(entry) + ", stop " + fmtPrice(stop) + ", target 1:1.5 " + fmtPrice(t15) + ", target 1:5 " + fmtPrice(t5) + "." };
+      text: "Setup: " + setup + ". Entry " + fmtPrice(entry) + ", stop " + fmtPrice(stop) + ", target 1:1 " + fmtPrice(t15) + ", target 1:2 " + fmtPrice(t5) + "." };
   }
   function alertUser(list) {        // one message, one vibration, one notification for everything that changed
     list = list || [];   /* v397: the CONFIRMED TRADE NOW / REVERSAL label gates alerts upstream */
@@ -13965,7 +13968,7 @@ brainIndex();
       atr: atr, lean: C > 8 ? "up" : C < -8 ? "down" : "sideways",
       day: [p - atr * 0.9 + (C / 100) * atr * 0.25, p + atr * 0.9 + (C / 100) * atr * 0.25],
       week: [p - atr * 2.2 + (C / 100) * atr, p + atr * 2.2 + (C / 100) * atr],
-      plan: dir ? { dir: dir > 0 ? "BUY" : "SELL", entry: e, stop: stopAt, t1: e + dir * rk * 1.5, t2: e + dir * rk * 3, stopLabel: viaPb ? (stopLbl || "beyond the last pullback candle") : "1.5 × range" } : null
+      plan: dir ? { dir: dir > 0 ? "BUY" : "SELL", entry: e, stop: stopAt, t1: e + dir * rk * 1, t2: e + dir * rk * 2, stopLabel: viaPb ? (stopLbl || "beyond the last pullback candle") : "1.5 × range" } : null
     };
   }
 
