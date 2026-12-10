@@ -14603,7 +14603,11 @@ brainIndex();
       var rvStrong = !rv.forming && res.closedEngulf === rv.dir && rvVol;
       var rvWord = rv.dir > 0 ? "BUY" : "SELL";
       res.reversal = { dir: rv.dir, strong: rvStrong, forming: !!rv.forming, why: rv.why };
-      if (sig.indexOf(rvWord) < 0) sig = (rvStrong ? "STRONG " : "") + rvWord;
+      /* v521: the performance gate applies to reversals too. All four periods must agree with the reversal direction,
+         otherwise the reversal does not change the call and nothing is shown as a strong signal. */
+      var rvPerfOK = perfPass(s, rv.dir > 0 ? 1 : -1);
+      if (!rvPerfOK) { rvStrong = false; res.notes.push("Reversal seen, but the four performance periods do not all agree, so it is not a signal."); }
+      else if (sig.indexOf(rvWord) < 0) sig = (rvStrong ? "STRONG " : "") + rvWord;
       else if (rvStrong && sig === rvWord) sig = "STRONG " + rvWord;
       res.notes.push("Reversal: " + rv.why + (rvStrong ? " A closed engulfing candle and normal or better volume back it." : " Not yet STRONG: it needs a closed engulfing candle and normal or better volume."));
     }
@@ -14838,7 +14842,7 @@ brainIndex();
     var revD = res.reversal && res.reversal.dir ? res.reversal.dir : 0;
     var revEngD = !!revD && (res.closedEngulf === revD || res.closedEngulf === (revD > 0 ? "BUY" : "SELL") ||
       (res.forming || []).some(function (p) { return p.dir === revD && /engulfing/i.test(String(p.name || "")); }));
-    res.reversalConfirmed = !!revEngD;
+    res.reversalConfirmed = !!revEngD && perfPass(s, revD);   /* v521: performance gate before a reversal is sent */
     /* STRONG reversal: engulfing (closed or live) in the turn's direction, with normal or better volume */
     res.reversalStrong = !!(revEngD && res.vol && (res.vol.label === "normal" || res.vol.label === "above" || res.vol.label === "strong"));
     res.reversalLabel = res.reversalConfirmed ? "REVERSAL " + (revD > 0 ? "BUY" : "SELL") : null;
