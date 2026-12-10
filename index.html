@@ -7853,7 +7853,7 @@ brainIndex();
       }
       var head = '<button class="ghead" data-g="' + g.id + '" aria-expanded="' + isOpen + '"><span class="gl"><span class="gt"><span class="chev">▸</span> ' + esc(g.title) + '</span>' + confSum + '<span class="meta">' + meta + "</span></span></button>";
       /* stock categories live behind their market clock: hidden from the main list until the clock is tapped (the header stays in the page so the clock can open it) */
-      var stockHide = false;   /* v513: every category shows its instruments again; the market clocks still open and close them */
+      var stockHide = !isOpen && /^(ukall|canada|austria|belgium|finland|c_sweden|c_switzerland|france|germany|greece|italy|netherlands|norway|portugal|spain|brazil|usall)$/.test(g.id);   /* has a side clock: listed only while open */
       return '<div class="group' + (stockHide ? " stk-hide" : "") + '">' + head + '<div class="gbody' + (isOpen ? " on" : "") + '">' + body + "</div></div>";
     }).join("");
     /* keep the reader's place: the list is rebuilt on every refresh, and the page can jump while it is rewritten */
@@ -25171,6 +25171,16 @@ html body #vsp, html body #vsp.vsp {
   mic.addEventListener("click", listen);
 })();
 </script>
+<style id="clock-open-room">
+/* phones: with a category open, the whole Watchlist panel scrolls, so the list is not squeezed under the search and message rows */
+@media (max-width:899px){
+  html body.wl-open main{padding-bottom:62px!important}
+  html body.wl-open #pane-watch.on{overflow-y:auto!important;-webkit-overflow-scrolling:touch;overflow-anchor:none}
+  html body.wl-open #pane-watch.on > :not(#groups){flex-shrink:0!important}
+  html body.wl-open #pane-watch.on #groups .ghead{scroll-margin-top:0}
+  html body.wl-open #pane-watch.on #groups{flex:0 0 auto!important;min-height:max-content!important;overflow:visible!important}
+}
+</style>
 </body>
 <style id="top-row-equal">
 /* v375: the top row buttons are all the same size; the last rule in the file */
