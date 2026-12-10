@@ -8635,7 +8635,7 @@ brainIndex();
       MT_AVG = signalPeriods(perfF).length ? avgMove(perfF) : null;
       /* the trade plan goes on the picture too: entry, stop and the 1:1 target, from the same plan as the text */
       var pl = null; try { pl = (side === 1 || side === -1) ? signalPlanOf(sym, side) : null; } catch (e) { pl = null; }
-      var lv = pl ? { entry: pl.entry, stop: pl.stop, tgt: pl.t15, tgtLabel: "Target 1.5 ATR" } : null;   /* v514: the chart target is the 1.5 ATR target, the same as the trade plan text */
+      var lv = pl ? { entry: pl.entry, stop: pl.stop, tgt: pl.t15, tgtLabel: "Target 1.5 ATR" } : planLevelsFor(sym);   /* fix: no side given, or no setup plan: still draw the plan */   /* v514: the chart target is the 1.5 ATR target, the same as the trade plan text */
       var view = { key: "auto", n: 120, off: -Math.round(120 * 0.2), cross: null, prep: mtPrep(daily), title: sym + " · 1D", note: "", py: 1, pm: null, range: null, levels: lv };
       var inner = mtDraw(view);
       if (inner) xml = '<svg xmlns="http://www.w3.org/2000/svg" width="' + MT_W + '" height="' + MT_H + '" viewBox="0 0 ' + MT_W + ' ' + MT_H + '" style="background:#000;font-family:Arial,sans-serif">' + inner + "</svg>";
@@ -12066,6 +12066,13 @@ brainIndex();
     if (!pl) return null;
     return { entry: pl.entry, stop: pl.stop, tgt: pl.t1, tgtLabel: "Target 1.5 ATR (Smart Analysis)" + (pl.waiting ? " PLAN ONLY" : "") };
   }
+  /* fix: one source for the plan on EVERY chart: the Smart Analysis plan, else the trade guide plan (marked PLAN ONLY when it is not a signal yet) */
+  function planLevelsFor(s) {
+    var l = null; try { l = mtSmartLevels(s); } catch (e) { l = null; }
+    if (l) return l;
+    try { var g = tradeGuide(s), p = g && g.plan; if (p && isFinite(p.entry) && isFinite(p.stop) && isFinite(p.tgt)) return { entry: p.entry, stop: p.stop, tgt: p.tgt, tgtLabel: "Target 1:" + p.rr + (p.waiting ? " (PLAN ONLY, NOT A SIGNAL)" : "") }; } catch (e) {}
+    return null;
+  }
   function smartPageHtml(s) {
     try { return '' + window.StarkSmartAnalysis.detailHtml(s); } catch (e) { return '<p class="cmp-note">Smart Analysis could not draw: ' + esc(String(e && e.message ? e.message : e)) + '</p>'; }
   }
@@ -12292,7 +12299,7 @@ brainIndex();
     try { var avgF = perf(s); MT_AVG = signalPeriods(avgF).length ? avgMove(avgF) : null; } catch (e) { MT_AVG = null; }
     /* v261: the BUYS ONLY badge is not drawn on the chart */
     var mtOv = null; try { mtOv = p2Overlay(s); } catch (e) { mtOv = null; }   /* v257: Smart plan and structure, drawn on this chart */
-    mtSet(s + "|" + dtMtTf, mtBars, mtTitle, dtMtTf === "h" ? 150 : 120, mtNote, mtSmartLevels(s) || mtLevels, mtOv);   /* fix: when Smart Analysis says WAIT it has no plan, so the guide plan (entry, stop, target, PLAN ONLY) is drawn instead of nothing */
+    mtSet(s + "|" + dtMtTf, mtBars, mtTitle, dtMtTf === "h" ? 150 : 120, mtNote, planLevelsFor(s) || mtLevels, mtOv);   /* fix: when Smart Analysis says WAIT it has no plan, so the guide plan (entry, stop, target, PLAN ONLY) is drawn instead of nothing */
     /* v408: the setup backtest runs only when the BACKTEST button is tapped */
     } catch (chartErr) {
       var cb = document.getElementById("dt-mt");
