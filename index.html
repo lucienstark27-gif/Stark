@@ -6759,7 +6759,7 @@ brainIndex();
     var dir = W.sortDir === -1 ? -1 : 1;
     return items.map(function (it, i) {
       var f = it[1] ? perf(it[1]) : null;
-      var sg = f ? confirmedOr(it[1], signal(f)) : null;
+      var sg = f ? saCatLabel(it[1]) : null;
       if (it[1] && ROWSIG[SORT_GID + "|" + it[1]]) sg = ROWSIG[SORT_GID + "|" + it[1]];   // the popup's signal for it (kept for 24 hours), so the list and the popup agree
       return { it: it, i: i, rank: sigRank(sg, dir), str: f ? strengthOf(it[1], f).score : 0 };
     }).sort(function (a, b) {
@@ -6864,10 +6864,8 @@ brainIndex();
         if (/^STRONG/.test(sl) && !volOK(sym)) { if (plainOnly(sl).indexOf(want) >= 0) return true; }
         else if (sl.indexOf(want) >= 0) return true;
       }
-      var fS = perf(sym) || {}, sg = String(signal(fS) || "");
-      if (/^STRONG/.test(sg) && !volOK(sym)) { if (plainOnly(sg).indexOf(want) >= 0) return true; }
-      else if (sg.indexOf(want) >= 0) return true;
-      return String(leanOf(fS) || "").indexOf(want) >= 0;
+      /* v524: the price signal and its lean no longer send anything. Only Smart Analysis's send check does. */
+      return false;
     } catch (e) { return false; }
   }
   window.sigReady = sigReady;
@@ -6917,7 +6915,7 @@ brainIndex();
         if (!sym || seen[sym]) return;
         seen[sym] = 1;
         try {
-          var sg = confirmedOr(sym, signal(perf(sym))), nm = String(it[0] || sym).split(" · ")[0] + " (" + sym + ")";
+          var sg = saCatLabel(sym), nm = String(it[0] || sym).split(" · ")[0] + " (" + sym + ")";
           if (sg === "STRONG BUY") buys.push(nm);
           else if (sg === "STRONG SELL") sells.push(nm);
         } catch (e) { (window.logErr || function () {})("strong list " + sym, e); }
@@ -6971,7 +6969,7 @@ brainIndex();
         : '<td><span class="sig flat">NOT LOADED</span></td>';
     }
     if (f.err) return '<td><span class="sig flat" title="' + esc(f.err) + '">—</span></td>';
-    var sg = confirmedOr(sym, signal(f));
+    var sg = saCatLabel(sym);
     if (!sg) return '<td><span class="sig flat loading">LOADING</span> <span class="src">' + signalPeriods(f).length + "/" + f.need + "</span></td>";
     var lean = sg === "WAIT" ? leanOf(f) : null;
     var label = lean || sg;
@@ -9714,7 +9712,7 @@ brainIndex();
   }
   /* the four readings and one verdict. It counts the app's own signals; it is not advice */
   function preTrade(s) {
-    var f = perf(s), sg = confirmedOr(s, signal(f)) || "";
+    var f = perf(s), sg = saCatLabel(s) || "";
     var rows = (f.tech && f.tech.rows) || [];
     var A = window.STARK_API, fv = A && A.feedVote ? A.feedVote(s) : { vote: null, label: "No analyst ratings" };
     var vals = rows.map(function (r) { return r.v; });
@@ -10293,7 +10291,7 @@ brainIndex();
   /* the setup named above the chart, e.g. "Breakout: resistance break above 12345" or "Trend continuation, up", with its entry price and whether the engulfing candle has closed */
   function tradeGuide(s) {
     var bars = tgBars(s), n = bars.length;
-    var pre = preTrade(s), cs = chartState(s), sg = confirmedOr(s, signal(perf(s))) || "";
+    var pre = preTrade(s), cs = chartState(s), sg = saCatLabel(s) || "";
     var px = (W.quotes[s] || {}).price;
     if (px == null && n) px = bars[n - 1].c;
     if (!cs.ok || px == null) return { ok: false, text: "The price history for " + s + " is still loading, so the trade guide is not ready yet." };
@@ -11152,7 +11150,7 @@ brainIndex();
   /* one-time clear: every reminder saved before this build is deleted. Reminders set from now on are kept. */
   try { if (!localStorage.getItem("stark_reminders_cleared_v1")) { localStorage.setItem(REM_KEY, "[]"); localStorage.setItem("stark_reminders_cleared_v1", "1"); } } catch (e) {}
   function remConfirmed(s) {
-    try { var sg = confirmedOr(s, signal(perf(s))); return (/^STRONG (BUY|SELL)$/.test(sg || "")) ? sg : null; } catch (e) { return null; }
+    try { var sg = saCatLabel(s); return (/^STRONG (BUY|SELL)$/.test(sg || "")) ? sg : null; } catch (e) { return null; }
   }
   function rcIsAck(r) { return !!(r.ack || (r.fired && r.fired.ack)); }
   /* unattended reminders (not acknowledged) and signals that came for them that nobody has attended yet */
@@ -11925,7 +11923,7 @@ brainIndex();
     var pos = 0, neg = 0;
     items.forEach(function (x) { var tn = newsTone(x.title); if (tn > 0) pos++; else if (tn < 0) neg++; });
     var sg = "";
-    try { sg = sigDirOf(confirmedOr(s, signal(perf(s)))) || ""; } catch (e) { sg = ""; }
+    try { sg = sigDirOf(saCatLabel(s)) || ""; } catch (e) { sg = ""; }
     var lean = pos > neg ? "BUY" : neg > pos ? "SELL" : "";
     var text;
     var neuN = 0; try { neuN = newsFor(s, cut, true).length - items.length; } catch (e) { neuN = 0; }
@@ -12139,7 +12137,7 @@ brainIndex();
   function renderDetail() {
     try { var ovEl = document.getElementById("ov"); if (ovEl && ovEl.scrollLeft) ovEl.scrollLeft = 0; } catch (e) {}
     var s = W.detail; if (!s) return;
-    var q = W.quotes[s] || {}, f = perf(s), sg = signal(f);
+    var q = W.quotes[s] || {}, f = perf(s), sg = saCatLabel(s);
     var bars = ((W.hist[s] || {}).daily || []).filter(function (b) { return b && b.c > 0 && !isNaN(b.t); })
       .slice().sort(function (a, b) { return a.t - b.t; });
     var closes = bars.map(function (b) { return b.c; });
@@ -12169,7 +12167,7 @@ brainIndex();
     var tsc = vals.length ? vals.reduce(function (x, y) { return x + y; }, 0) / vals.length : null;
     var tlabel = tsc == null ? "LOADING" : tsc >= 0.75 ? "STRONG BUY" : tsc >= 0.25 ? "BUY" : tsc > -0.25 ? "WAIT" : tsc > -0.75 ? "SELL" : "STRONG SELL";
     var rawSg = sg || "LOADING";
-    var leftSg = confirmedOr(s, sg) || "LOADING";
+    var leftSg = sg || "LOADING";
     if (/^STRONG (BUY|SELL)$/.test(leftSg)) leftSg = volumeSignalWord(s, leftSg);
     var dirS = sigDirOf(rawSg), dirT = sigDirOf(tlabel);   // compare direction (BUY/SELL), not strength labels
     var match = !!dirS && dirS === dirT && isFresh(s);
@@ -13451,7 +13449,7 @@ brainIndex();
     Object.keys(W.quotes).forEach(function (s) {
       var q = W.quotes[s];
       if (!q || q.err || q.price == null) return;
-      var sg = confirmedOr(s, signal(perf(s))) || "-";
+      var sg = saCatLabel(s) || "-";
       var strong = !!saSendOf(srd0(s));   /* v382: only a CONFIRMED TRADE NOW or REVERSAL that Smart Analysis sends counts as a signal */
       if (strong && window.__SCAN_ON && !(W.hist[s] && W.hist[s].daily && W.hist[s].daily.length)) loadScanHist(s);   /* v270: Smart Analysis needs the history before it can give permission */   // alerts are for confirmed and strong trade signals
       /* one announcement per signal: it is said once, then not again on refresh. A new announcement only when the signal changes
@@ -13627,7 +13625,7 @@ brainIndex();
     Object.keys(W.quotes).forEach(function (s) {
       var q = W.quotes[s];
       if (!q || q.err || q.price == null) return;
-      var sg = confirmedOr(s, signal(perf(s))) || "-";
+      var sg = saCatLabel(s) || "-";
       if (sg === "STRONG BUY" || sg === "STRONG SELL") return;   // those are announced by checkAlerts
       var k = null;
       try { k = setupKindOf(s); } catch (e) { k = null; }
@@ -14830,6 +14828,23 @@ brainIndex();
     if (/^STRONG /.test(sig) && !(res.vol && (res.vol.label === "strong" || res.vol.label === "above" || res.vol.label === "normal"))) {
       sig = sig.replace("STRONG ", "");
       res.notes.push("No normal or better volume, so the call is plain " + sig.toLowerCase() + ", not STRONG.");
+    }
+    /* v522: ONE rule set. Performance comes first: every BUY or SELL needs all four periods (day, week, month, 3 months)
+       to agree with its direction. A STRONG call also needs the full confirmed gate (five technical checks, normal or
+       above volume, a valid entry not stretched). If any of that fails, the call is WAIT and nothing is sent. */
+    /* v523: every signal needs an engulfing candle in its direction: the previous day's closed candle, or today's candle as it forms live. */
+    if (/BUY|SELL/.test(sig) && !perfPass(s, /SELL/.test(sig) ? -1 : 1)) {
+      res.notes.push("The four performance periods do not all agree, so there is no trade.");
+      sig = "WAIT";
+    } else if (/BUY|SELL/.test(sig) && !engulfSignalOk(s, /SELL/.test(sig) ? -1 : 1)) {
+      res.notes.push("No engulfing candle in this direction yet (previous day or today's live candle), so there is no trade.");
+      sig = "WAIT";
+    } else if (/^STRONG /.test(sig)) {
+      var cgStrong = confirmedGate(s, sig, res);
+      if (!cgStrong.ok) {
+        res.notes.push("Not all confirmed rules pass (" + cgStrong.why.join("; ") + "), so this is not a strong trade.");
+        sig = "WAIT";
+      }
     }
     res.signal = sig;
     res.confirmGate = confirmedGate(s, sig, res);
