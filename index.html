@@ -8853,7 +8853,7 @@ brainIndex();
      Returns { side: 1 or -1, label, kind: "c" or "r" }, or null for anything else. */
   function saSendOf(r) {
     var l = r && r.sendLabel ? String(r.sendLabel) : "";
-    var m = l.match(/^(CONFIRMED TRADE NOW|REVERSAL|STRONG) (BUY|SELL)$/);   /* v413: STRONG BUY and STRONG SELL send too */
+    var m = l.match(/^(?:(CONFIRMED TRADE NOW|REVERSAL|STRONG) )?(BUY|SELL)$/);   /* v413: STRONG BUY and STRONG SELL send too; plain BUY and SELL send too */
     if (!m) return null;
     return { side: m[2] === "BUY" ? 1 : -1, label: l, kind: m[1] === "REVERSAL" ? "r" : "c" };
   }
@@ -14855,9 +14855,6 @@ brainIndex();
     if (/BUY|SELL/.test(sig) && !perfPass(s, /SELL/.test(sig) ? -1 : 1)) {
       res.notes.push("The four performance periods do not all agree, so there is no trade.");
       sig = "WAIT";
-    } else if (/BUY|SELL/.test(sig) && !engulfSignalOk(s, /SELL/.test(sig) ? -1 : 1)) {
-      res.notes.push("No engulfing candle in this direction yet (previous day or today's live candle), so there is no trade.");
-      sig = "WAIT";
     } else if (/^STRONG /.test(sig)) {
       var cgStrong = confirmedGate(s, sig, res);
       if (!cgStrong.ok) {
@@ -14876,9 +14873,9 @@ brainIndex();
     var revD = res.reversal && res.reversal.dir ? res.reversal.dir : 0;
     var revEngD = !!revD && (res.closedEngulf === revD || res.closedEngulf === (revD > 0 ? "BUY" : "SELL") ||
       (res.forming || []).some(function (p) { return p.dir === revD && /engulfing/i.test(String(p.name || "")); }));
-    res.reversalConfirmed = !!revEngD && perfPass(s, revD);   /* v521: performance gate before a reversal is sent */
+    res.reversalConfirmed = !!revD && perfPass(s, revD);   /* v521: performance gate before a reversal is sent */
     /* STRONG reversal: engulfing (closed or live) in the turn's direction, with normal or better volume */
-    res.reversalStrong = !!(revEngD && res.vol && (res.vol.label === "normal" || res.vol.label === "above" || res.vol.label === "strong"));
+    res.reversalStrong = !!(res.vol && (res.vol.label === "normal" || res.vol.label === "above" || res.vol.label === "strong"));
     res.reversalLabel = res.reversalConfirmed ? "REVERSAL " + (revD > 0 ? "BUY" : "SELL") : null;
     /* v413: Smart Analysis's STRONG BUY or STRONG SELL is also sent (the user's rule from 2026-12-04) */
     /* v500: a signal triggers ONLY on an engulfing candle in its direction (closed previous day, or a live engulfing candle still forming).
@@ -14886,8 +14883,9 @@ brainIndex();
     var engNow = null; try { engNow = engulfing(s); } catch (e) { engNow = null; }
     res.engulfTrigger = !!engNow && ((/BUY/.test(sig) && engNow.dir === "BUY") || (/SELL/.test(sig) && engNow.dir === "SELL"));
     var engGo = res.engulfTrigger;
-    res.sendLabel = res.reversalConfirmed ? res.reversalLabel : !engGo ? null : res.confirmed ? res.confirmedLabel : (/^STRONG (BUY|SELL)$/.test(sig) ? sig : null);
-    res.sendKind = res.reversalConfirmed ? "r" : !engGo ? null : res.confirmed ? "c" : (/^STRONG (BUY|SELL)$/.test(sig) ? "c" : null);
+    /* plain BUY or SELL from Smart Analysis is sent and saved as well (no engulfing needed for a plain call) */
+    res.sendLabel = res.reversalConfirmed ? res.reversalLabel : res.confirmed ? res.confirmedLabel : (/^(STRONG )?(BUY|SELL)$/.test(sig) ? sig : null);
+    res.sendKind = res.reversalConfirmed ? "r" : (res.sendLabel ? "c" : null);
     /* forecast: the lean, the expected range from the average true range, and live levels (always, so it works live) */
     var fcDir = /BUY/.test(sig) ? 1 : /SELL/.test(sig) ? -1 : 0, fcEntry = closes.length ? closes[closes.length - 1] : res.price, pbs = null;
     try { pbs = fcDir && atr ? pullbackStop(bars, fcDir > 0, fcEntry, atr) : null; } catch (ex) { pbs = null; }
@@ -14905,7 +14903,7 @@ brainIndex();
   var SAL_KEY = "stark_sa_log_v1", SAL_MAX = 400, SAL_EXPIRE = 21 * 864e5;
   /* v381: the track record keeps only CONFIRMED TRADE NOW calls. Older entries (plain, STRONG or CONFIRMED BUY/SELL from earlier rules)
      are moved to a backup key first, so nothing is lost, and then removed from the track record. */
-  function salKeep(x) { return /^(CONFIRMED TRADE NOW|REVERSAL|STRONG) (BUY|SELL)$/.test(String(x && x.sig || "")); }
+  function salKeep(x) { return /^((CONFIRMED TRADE NOW|REVERSAL|STRONG) )?(BUY|SELL)$/.test(String(x && x.sig || "")); }
   function salLoad() {
     try {
       var o = JSON.parse(localStorage.getItem(SAL_KEY));
@@ -14941,8 +14939,9 @@ brainIndex();
     /* v381: only a CONFIRMED TRADE NOW call is saved. Smart Analysis has already checked it, so it skips the extra engulfing check. */
     /* v386: the track record saves confirmed trades and reversals (sent), and also STRONG BUY / STRONG SELL from Smart Analysis
        (recorded only, never sent). */
-    var sendS = saSendOf(r), strongRec = /^STRONG (BUY|SELL)$/.test(String(r.signal || "").trim()) && !!r.engulfTrigger;   /* v500: engulfing candle required */
-    var setup = sendS ? sendS.label : (strongRec ? String(r.signal).trim() : "");
+    var sendS = saSendOf(r), sigT = String(r.signal || "").trim();
+    var strongRec = /^(STRONG )?(BUY|SELL)$/.test(sigT);
+    var setup = sendS ? sendS.label : (strongRec ? sigT : "");
     if (!setup || !r.forecast || !r.forecast.plan || !r.live) { delete SA.pend[s]; return; }
     var stored = setup;
     var pd = SA.pend[s];
@@ -14951,7 +14950,7 @@ brainIndex();
     var side = /BUY/.test(setup) ? "BUY" : "SELL";
     /* v370: every STRONG BUY/SELL and every CONFIRMED BUY/SELL is saved, the same calls the confirmed trade log keeps.
        The engulfing check no longer stops a save here: the confirmed label already passed its own checks. */
-    if (sendS) { r.tradeNow = true; r.tradeMsg = /^REVERSAL/.test(setup) ? "REVERSAL" : "CONFIRMED"; }   /* a recorded STRONG call is not a sent trade */
+    if (sendS && !/^(BUY|SELL)$/.test(setup)) { r.tradeNow = true; r.tradeMsg = /^REVERSAL/.test(setup) ? "REVERSAL" : "CONFIRMED"; }   /* a recorded STRONG call is not a sent trade */
     for (var i = 0; i < SAL.items.length; i++) { var x = SAL.items[i]; if (x.sym === s && x.side === side && (x.state === "open" || now - x.at < 864e5)) return; }
     var pl = r.forecast.plan, f = {};
     Object.keys(r.factors).forEach(function (k) { f[k] = r.factors[k].score; });
