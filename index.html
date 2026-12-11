@@ -7404,6 +7404,7 @@ brainIndex();
         if (!s) return;
         if (isBlocked(s)) { blocked++; return; }
         total++;
+        if (!D.checked[s] && isFresh(s) && !(CHECK_BASE && W.quotes[s] === CHECK_BASE[s])) markChecked(s);   /* v503: a fresh live price counts as checked (markChecked was never called before, so the counter stayed at 0) */
         if (D.checked[s]) done++;
         if (isFullyLoaded(s)) loaded++;
       });
@@ -15615,7 +15616,7 @@ brainIndex();
     try {
       var priced = syms.filter(function (s) { return isFresh(s); });
       saComputeAll();                       /* Smart Analysis on every instrument, and the sends (rules above) */
-      priced.forEach(function (s) { map[s] = Date.now(); });
+      priced.forEach(function (s) { map[s] = Date.now(); if (!(CHECK_BASE && W.quotes[s] === CHECK_BASE[s])) markChecked(s); });   /* v503: CHECK SIGNALS counts each scanned instrument in Checked trades */
     } catch (e) { (window.logErr || function () {})("check signals", e); }
     syms.forEach(function (s) { if (!map[s]) missing.push(s); });
     dayChanged = true; flushDay(); updateSigCounter();
