@@ -15137,11 +15137,35 @@ brainIndex();
     return { total: salItems().length, open: salItems().filter(function (x) { return x.state === "open"; }).length, done: done.length, wins: wins, loss: loss, exp: exp,
       hit: wl.length ? wins / wl.length : null, wl: wl.length, avgR: avgR, d1: dir("d1"), d5: dir("d5"), fac: fac, strong: { n: strong.length, win: strong.filter(function (x) { return x.state === "win"; }).length } };
   }
+  /* Export every saved call (all of them, not only the visible rows) as a CSV file that opens in Excel or Sheets */
+  window.saExportCsv = function () {
+    try {
+      var items = salItems() || [];
+      var cols = ["date", "time", "instrument", "symbol", "group", "side", "signal", "result", "entry", "stop", "target", "exit", "score", "confidence", "reason"];
+      function cell(v) { if (v == null) return ""; var t = String(v).replace(/"/g, '""'); return /[",\n\r]/.test(t) ? '"' + t + '"' : t; }
+      function num(v) { return v == null || isNaN(v) ? "" : String(Number(v)); }
+      var rows = [cols.join(",")];
+      items.forEach(function (x) {
+        var d = new Date(x.at || 0);
+        var grp = (typeof groupOf === "function" && groupOf(x.sym)) ? (groupOf(x.sym).name || groupOf(x.sym).id || "") : "";
+        rows.push([
+          d.toISOString().slice(0, 10), d.toTimeString().slice(0, 8), x.name || "", x.sym || "", grp, x.side || "",
+          salKeep(x) ? x.sig : (x.sig || x.side || ""), x.state || "open",
+          num(x.px), num(x.stop), num(x.t1), num(x.exit), num(x.score), num(x.conf), x.say || ""
+        ].map(cell).join(","));
+      });
+      var blob = new Blob(["\ufeff" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
+      var url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = "stark-track-record-" + new Date().toISOString().slice(0, 10) + ".csv";
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+    } catch (e) { (window.logErr || function () {})("export csv", e); }
+  };
   function saTrackHtml() {
     var st = salStats(), pc = function (a, b) { return b ? Math.round(a / b * 100) + "%" : "n/a"; };
     var h = '<div class="sa-tr-h"><b>TRACK RECORD</b> <span class="fl">' + st.total + " saved · " + st.open + " open · " + st.done + " closed" + (st.hit != null ? " · hit rate " + Math.round(st.hit * 100) + "% (" + st.wins + " W / " + st.loss + " L)" : "") + (st.avgR != null ? " · average " + (st.avgR >= 0 ? "+" : "") + st.avgR.toFixed(2) + " R" : "") + '</span><span class="sa-tr-t">' + (SA.trackOpen ? "▲" : "▼") + "</span></div>";
     if (!SA.trackOpen) return h;
-    h += '<div class="sa-tr-b">';
+    h += '<div class="sa-tr-b"><div style="display:flex;justify-content:flex-end;margin:4px 0 8px"><button type="button" class="sa-tr-exp" onclick="saExportCsv()" style="padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700;cursor:pointer">Export CSV</button></div>';
     h += "<p>Direction right after 1 day: <b>" + pc(st.d1.ok, st.d1.n) + "</b> of " + st.d1.n + " · after 5 days: <b>" + pc(st.d5.ok, st.d5.n) + "</b> of " + st.d5.n + ". STRONG calls that won: <b>" + pc(st.strong.win, st.strong.n) + "</b> of " + st.strong.n + ".</p>";
     h += "<p>When a reading agreed with the call, the trade won: " + [["perf", "performance"], ["chart", "chart"], ["candle", "candlesticks"], ["news", "news"], ["vol", "volume"]].map(function (k) { var f = st.fac[k[0]]; return k[1] + " <b>" + pc(f.win, f.n) + "</b> (" + f.n + ")"; }).join(" · ") + ".</p>";
     if (st.wl < 20) h += '<p class="sa-note">Fewer than 20 scored trades: these percentages are not reliable yet. Use them to compare readings once there are more.</p>';
