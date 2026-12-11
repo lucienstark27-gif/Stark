@@ -6875,6 +6875,8 @@ brainIndex();
       /* v264: the market-closed rule is removed: a signal that passes is sent, open or shut */
       var want = (side === 1 || side === "BUY") ? "BUY" : ((side === -1 || side === "SELL") ? "SELL" : "");
       if (!want) return false;
+      /* market direction rule: no market reading, or a trade against it, means no signal */
+      if (window.marketBlocks && window.marketBlocks(sym, want === "BUY" ? 1 : -1)) return false;
       /* v394: engulfing candle is not a send gate (it is an entry pattern in the confirmed gate) */
       /* v311: no performance, five-check or WAIT gate. A side is ready when Smart Analysis permits it, or the price signal or its lean points that way. */
       /* v435: a STRONG BUY or STRONG SELL is sent only with normal or better volume. Without it the call is sent as the plain BUY or SELL, or not at all. */
@@ -13512,6 +13514,7 @@ brainIndex();
       try { fr = freshFor(s); } catch (e) { fr = null; }
       var dir = fr && fr.kind === "engulf" ? fr.dir : "";
       if (dir && !perfPass(s, dir)) dir = "";                  // Performance gate
+      if (dir && window.marketBlocks && window.marketBlocks(s, dir === "BUY" ? 1 : -1)) dir = "";   // Market direction gate: no market reading or against the market, no alert
       var key = dir ? dir + ":" + dailyKey(s) : "";
       if (key && st[s] !== key) {
         var eng = engulfing(s);
