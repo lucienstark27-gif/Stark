@@ -3360,7 +3360,7 @@ brainIndex();
   /* Finage (precious metals only): live bid and ask from /last/forex/{pair}, e.g. XAUUSD, XAGUSD, XPTUSD, XPDUSD. Forex pairs are not sent to Finage. The mid price is used. Free plan is about 1,000 calls a month. */
   var FIN_PROVIDER = {
     id: "finage", name: "Finage (precious metals)",
-    creds: function () { return KEYS.finage || "server"; },   /* v176: the key lives on Netlify (FINAGE_API_KEY); a typed key is only a fallback */
+    creds: function () { return KEYS.finage || null; },   /* browser build: only a key typed in Data sources counts; the server route is not here */   /* v176: the key lives on Netlify (FINAGE_API_KEY); a typed key is only a fallback */
     supports: function (s) { return /^(XAU|XAG|XPT|XPD)\/[A-Z]{3}$/.test(s || ""); },
     quote: function (s, key) {
       var sym = String(s).replace("/", "");
@@ -3459,7 +3459,7 @@ brainIndex();
     },
     {
       id: "yh", name: "Yahoo",
-      creds: function () { return KEYS.proxy || YH_BUILTIN; },
+      creds: function () { return (KEYS.proxy && KEYS.proxy !== YH_BUILTIN) ? KEYS.proxy : null; },
       supports: function (s) { return yhOk(s) || usStock(s); },   // the old UK and exotic-forex feed now serves the US category too
       quote: function (s) {
         var ys = yhSym(s);
@@ -3897,7 +3897,9 @@ brainIndex();
       });
     }, function (e) { tonyHealth("cg", false, e.message); });
   }
-  function anyCredsConfigured() { return PROVIDERS.some(function (p) { return p.creds(); }); }
+  function anyCredsConfigured() {
+    return !!(KEYS.td || KEYS.fh || (KEYS.alpacaId && KEYS.alpacaSecret) || KEYS.av || KEYS.eod || KEYS.finage || KEYS.tk || (KEYS.proxy && KEYS.proxy !== YH_BUILTIN));
+  }
   function getSpacing() { return Math.max(0, num("spacing")) * 1000; }
 
   /* =====================================================================
@@ -6467,7 +6469,7 @@ brainIndex();
 
     if (!anyCredsConfigured()) {
       setStatus("No data keys");
-      setMsg("No API keys found. The keys are built into the app and cannot be edited in the browser.");
+      setMsg("No price keys are saved in this browser. Open Data sources, add at least one key (Twelve Data, Finnhub, Alpha Vantage, EODHD or Alpaca), save, then tap Refresh.");
       render();
       return Promise.resolve();
     }
