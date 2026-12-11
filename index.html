@@ -14480,9 +14480,9 @@ brainIndex();
   window.marketPillHtml = function (s) {
     var r = window.marketRegimeOf(window.marketIndexFor(s));
     var name = r.idx === window.MARKET_IDX.UK ? "FTSE 100" : "S&P 500";
-    var cls = r.word === "rising" ? "up" : r.word === "falling" ? "dn" : "fl";
-    var txt = r.word === "rising" ? "MARKET RISING: no sells" : r.word === "falling" ? "MARKET FALLING: no buys" : r.word === "mixed" ? "MARKET MIXED: no trades" : "MARKET DATA MISSING: no trades";
-    return '<span class="' + cls + '" style="display:inline-block;margin-left:6px;padding:2px 8px;border:1px solid currentColor;border-radius:999px;font-size:.78em;font-weight:700;letter-spacing:.02em">' + txt + " · " + name + "</span>";
+    var col = r.word === "rising" ? "#2ecc71" : r.word === "falling" ? "#ff4d4d" : "#9aa7b4";
+    var txt = r.word === "rising" ? "MARKET RISING: buys only" : r.word === "falling" ? "MARKET FALLING: sells only" : r.word === "mixed" ? "MARKET MIXED: no trades" : "MARKET DATA MISSING: no trades";
+    return '<span style="display:inline-block;margin-left:6px;padding:2px 8px;border:1px solid ' + col + ';color:' + col + ';border-radius:999px;font-size:.78em;font-weight:700;letter-spacing:.02em">' + txt + " · " + name + "</span>";
   };
 
   function saAnalyze(s) {
