@@ -7983,7 +7983,7 @@ brainIndex();
           seen[sym] = true;
           try {
             /* v287: the strip lists the same STRONG trades that go to Telegram: Smart Analysis's own reading (SA.last), not the older performance signal */
-            var L = SA.last && SA.last[sym], sg = (L && L.r && String(L.r.signal || "")) || "";
+            var L = (typeof SA !== "undefined" && SA && SA.last) ? SA.last[sym] : null, sg = (L && L.r && String(L.r.signal || "")) || "";
             /* v383: the strip shows only STRONG BUY, STRONG SELL, CONFIRMED TRADE NOW and REVERSAL */
             if (L && L.r && saSendOf(L.r)) sg = saSendOf(L.r).label;
             else return;   /* v503: the strip shows only what passes the send gate (performance first, engulfing candle), same as the Signals list */
