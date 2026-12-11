@@ -6314,6 +6314,7 @@ brainIndex();
     var out = [], seen = {};
     function add(s) { if (s && !seen[s] && out.length < LIVE_CAP) { seen[s] = 1; out.push(s); } }
     openSymbols().filter(function (x) { return !closedAndLoaded(x); }).forEach(add);
+    add("ES=F"); add("^FTSE");   /* market direction: S&P 500 and FTSE 100 are always loaded */
     return out;
   }
   function backgroundSymbols() {
@@ -12167,6 +12168,7 @@ brainIndex();
       ? fmtPrice(q.price) + (f.day != null ? ' <span class="' + (up ? "up" : "dn") + '">' + (up ? "+" : "") + f.day.toFixed(2) + "% today</span>" : "")
       : (q.err ? esc(q.err) : "No price yet");
     priceLine += freshTag(s);
+    try { priceLine += " " + window.marketPillHtml(s); } catch (e) {}
     var meta = (q.src ? q.src : "") + (q.asOf ? " · end-of-day " + new Date(q.asOf).toISOString().slice(0, 10) : "") + (q.at ? " · updated " + new Date(q.at).toLocaleTimeString() : "");
     var fxDet = /^[A-Z]{3}\/[A-Z]{3}$/.test(s || "");   /* v448: forex charts are hourly only */
     var views = fxDet ? [["Hourly", "h"]] : [["Daily", "d"], ["Weekly", "w"], ["Monthly", "m"], ["Yearly", "y"]];
@@ -12234,7 +12236,7 @@ brainIndex();
       return '<button type="button" data-dtpage="' + n + '" style="flex:1;padding:8px 10px;border-radius:999px;cursor:pointer;font-weight:700;border:1px solid ' +
         (on ? '#c9a227' : '#758696') + ';background:' + (on ? '#c9a227' : 'transparent') + ';color:' + (on ? '#0b0e13' : '#eaf7ff') + '">' + label + '</button>';
     };
-    var pagesBar = '<div class="dt-pages" style="display:flex;gap:8px;margin:10px 0">' + pgBtn(3, 'PAGE 3 · STARK ANALYSIS') + '</div>' + btSetupBlock(s);   /* v417: the BACKTEST 12 MONTHS block shows on every page, since the instrument now opens on page 3 */   /* v314: SMART SIGNALS button removed from the instrument page (the Smart Signals calendar stays on the home screen) */
+    var pagesBar = '<div class="dt-pages" style="display:flex;gap:8px;margin:10px 0">' + pgBtn(3, 'PAGE 3 · STARK ANALYSIS') + '</div>';   /* v417: the BACKTEST 12 MONTHS block shows on every page, since the instrument now opens on page 3 */   /* v314: SMART SIGNALS button removed from the instrument page (the Smart Signals calendar stays on the home screen) */
     var topHtml = head + '<div id="stark-scorecard"></div>' + '' + pagesBar + (pg === 4
       ? '<div id="dt-page4">' + (window.ssPageHtml ? window.ssPageHtml() : '') + '</div>'
       : pg === 3 ?'<div id="dt-page3">' + smartPageHtml(s) + '</div>' : pg === 2
@@ -14446,6 +14448,43 @@ brainIndex();
     if (above >= 7 && pPrev > sPrev && px < s20 && px < last.o && revStructure(bars, closes, -1, px)) return { dir: -1, why: "the uptrend has turned down: price closed below its last higher low, on a bearish candle." };
     return null;
   }
+  /* MARKET DIRECTION: the broad index reads rising, falling or mixed.
+     Rising market: no SELL is allowed. Falling market: no BUY is allowed. Mixed: both are allowed. */
+  window.MARKET_IDX = { US: "ES=F", UK: "^FTSE" };
+  window.marketIndexFor = function (s) {
+    try { var g = groupOf(s); if (/\.L$/.test(s || "") || (g && /UK/i.test(String(g.name || g.id || "")))) return window.MARKET_IDX.UK; } catch (e) {}
+    return window.MARKET_IDX.US;
+  };
+  window.marketRegimeOf = function (idx) {
+    var now = Date.now(), cache = window.__regimeCache = window.__regimeCache || {};
+    if (cache[idx] && now - cache[idx].t < 60000) return cache[idx].v;
+    var v = { word: "nodata", idx: idx, n: 0, ups: 0, dns: 0 };
+    try {
+      var f = perf(idx) || {}, q = W.quotes[idx] || {};
+      var c = (closedBars(idx) || []).map(function (b) { return b.c; }).filter(saNum);
+      var px = saNum(q.price) ? q.price : (c.length ? c[c.length - 1] : null);
+      var ma = c.length >= 20 ? c.slice(-20).reduce(function (a, b) { return a + b; }, 0) / 20 : null;
+      [f.day, f.week, f.month, f.m3].forEach(function (x) { if (saNum(x)) { v.n++; if (x > 0) v.ups++; else if (x < 0) v.dns++; } });
+      var above = (px != null && ma != null) ? px > ma : null;
+      if (v.n >= 3 && v.ups >= 3 && above !== false) v.word = "rising";
+      else if (v.n >= 3 && v.dns >= 3 && above !== true) v.word = "falling";
+      else if (v.n >= 3) v.word = "mixed";   /* enough readings, no clear direction */
+    } catch (e) {}
+    cache[idx] = { t: now, v: v };
+    return v;
+  };
+  window.marketBlocks = function (s, dir) {   /* dir: 1 = buy, -1 = sell */
+    var r = window.marketRegimeOf(window.marketIndexFor(s));
+    return (r.word === "rising" && dir < 0) || (r.word === "falling" && dir > 0) || r.word === "mixed" || r.word === "nodata";   /* mixed market or no reading: no trades */
+  };
+  window.marketPillHtml = function (s) {
+    var r = window.marketRegimeOf(window.marketIndexFor(s));
+    var name = r.idx === window.MARKET_IDX.UK ? "FTSE 100" : "S&P 500";
+    var cls = r.word === "rising" ? "up" : r.word === "falling" ? "dn" : "fl";
+    var txt = r.word === "rising" ? "MARKET RISING: no sells" : r.word === "falling" ? "MARKET FALLING: no buys" : r.word === "mixed" ? "MARKET MIXED: no trades" : "MARKET DATA MISSING: no trades";
+    return '<span class="' + cls + '" style="display:inline-block;margin-left:6px;padding:2px 8px;border:1px solid currentColor;border-radius:999px;font-size:.78em;font-weight:700;letter-spacing:.02em">' + txt + " · " + name + "</span>";
+  };
+
   function saAnalyze(s) {
     var q = W.quotes[s] || {}, f = null;
     try { f = perf(s); } catch (e) { f = null; }
@@ -14854,6 +14893,11 @@ brainIndex();
        to agree with its direction. A STRONG call also needs the full confirmed gate (five technical checks, normal or
        above volume, a valid entry not stretched). If any of that fails, the call is WAIT and nothing is sent. */
     /* v523: every signal needs an engulfing candle in its direction: the previous day's closed candle, or today's candle as it forms live. */
+    if (/BUY|SELL/.test(sig) && window.marketBlocks(s, /SELL/.test(sig) ? -1 : 1)) {
+      var mw = window.marketRegimeOf(window.marketIndexFor(s)).word;
+      res.notes.push(mw === "mixed" ? "The market is mixed, so no trades are allowed." : mw === "nodata" ? "The market reading is missing (the index price has not loaded), so no trades are allowed." : "The market is " + mw + ", so no " + (/SELL/.test(sig) ? "sells" : "buys") + " are allowed.");
+      sig = "WAIT";
+    }
     if (/BUY|SELL/.test(sig) && !perfPass(s, /SELL/.test(sig) ? -1 : 1)) {
       res.notes.push("The four performance periods do not all agree, so there is no trade.");
       sig = "WAIT";
@@ -14875,7 +14919,7 @@ brainIndex();
     var revD = res.reversal && res.reversal.dir ? res.reversal.dir : 0;
     var revEngD = !!revD && (res.closedEngulf === revD || res.closedEngulf === (revD > 0 ? "BUY" : "SELL") ||
       (res.forming || []).some(function (p) { return p.dir === revD && /engulfing/i.test(String(p.name || "")); }));
-    res.reversalConfirmed = !!revD && perfPass(s, revD);   /* v521: performance gate before a reversal is sent */
+    res.reversalConfirmed = !!revD && perfPass(s, revD) && !window.marketBlocks(s, revD);   /* v521: performance gate before a reversal is sent */
     /* STRONG reversal: engulfing (closed or live) in the turn's direction, with normal or better volume */
     res.reversalStrong = !!(res.vol && (res.vol.label === "normal" || res.vol.label === "above" || res.vol.label === "strong"));
     res.reversalLabel = res.reversalConfirmed ? "REVERSAL " + (revD > 0 ? "BUY" : "SELL") : null;
@@ -14887,6 +14931,7 @@ brainIndex();
     var engGo = res.engulfTrigger;
     /* plain BUY or SELL from Smart Analysis is sent and saved as well (no engulfing needed for a plain call) */
     res.sendLabel = res.reversalConfirmed ? res.reversalLabel : res.confirmed ? res.confirmedLabel : (/^(STRONG )?(BUY|SELL)$/.test(sig) ? sig : null);
+    if (res.sendLabel && window.marketBlocks(s, /SELL/.test(res.sendLabel) ? -1 : 1)) res.sendLabel = null;   /* market direction rule: nothing is sent against the market */
     res.sendKind = res.reversalConfirmed ? "r" : (res.sendLabel ? "c" : null);
     /* forecast: the lean, the expected range from the average true range, and live levels (always, so it works live) */
     var fcDir = /BUY/.test(sig) ? 1 : /SELL/.test(sig) ? -1 : 0, fcEntry = closes.length ? closes[closes.length - 1] : res.price, pbs = null;
