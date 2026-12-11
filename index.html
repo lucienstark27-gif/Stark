@@ -6877,6 +6877,9 @@ brainIndex();
       if (!want) return false;
       /* market direction rule: no market reading, or a trade against it, means no signal */
       if (window.marketBlocks && window.marketBlocks(sym, want === "BUY" ? 1 : -1)) return false;
+      if (Date.now() < (window.SCAN_GROUP_UNTIL || 0) && window.SCAN_GROUP_RE) {   /* market open or 5pm run: that market's instruments only */
+        try { var gU = groupOf(sym); if (!gU || !window.SCAN_GROUP_RE.test(String(gU.name || gU.id || ""))) return false; } catch (e) { return false; }
+      }
       /* v394: engulfing candle is not a send gate (it is an entry pattern in the confirmed gate) */
       /* v311: no performance, five-check or WAIT gate. A side is ready when Smart Analysis permits it, or the price signal or its lean points that way. */
       /* v435: a STRONG BUY or STRONG SELL is sent only with normal or better volume. Without it the call is sent as the plain BUY or SELL, or not at all. */
@@ -14926,9 +14929,10 @@ brainIndex();
     res.engulfTrigger = !!engNow && ((/BUY/.test(sig) && engNow.dir === "BUY") || (/SELL/.test(sig) && engNow.dir === "SELL"));
     var engGo = res.engulfTrigger;
     /* plain BUY or SELL from Smart Analysis is sent and saved as well (no engulfing needed for a plain call) */
-    res.sendLabel = res.reversalConfirmed ? res.reversalLabel : res.confirmed ? res.confirmedLabel : (/^(STRONG )?(BUY|SELL)$/.test(sig) ? sig : null);
+    /* ALL RULES MUST ALIGN: only a confirmed trade is sent. Partial or mixed calls (plain, STRONG without the full gate, or reversals alone) are not sent. */
+    res.sendLabel = res.confirmed ? res.confirmedLabel : null;
     if (res.sendLabel && window.marketBlocks(s, /SELL/.test(res.sendLabel) ? -1 : 1)) res.sendLabel = null;   /* market direction rule: nothing is sent against the market */
-    res.sendKind = res.reversalConfirmed ? "r" : (res.sendLabel ? "c" : null);
+    res.sendKind = res.sendLabel ? "c" : null;
     /* forecast: the lean, the expected range from the average true range, and live levels (always, so it works live) */
     var fcDir = /BUY/.test(sig) ? 1 : /SELL/.test(sig) ? -1 : 0, fcEntry = closes.length ? closes[closes.length - 1] : res.price, pbs = null;
     try { pbs = fcDir && atr ? pullbackStop(bars, fcDir > 0, fcEntry, atr) : null; } catch (ex) { pbs = null; }
@@ -14983,7 +14987,7 @@ brainIndex();
     /* v386: the track record saves confirmed trades and reversals (sent), and also STRONG BUY / STRONG SELL from Smart Analysis
        (recorded only, never sent). */
     var sendS = saSendOf(r), sigT = String(r.signal || "").trim();
-    var strongRec = /^(STRONG )?(BUY|SELL)$/.test(sigT);
+    var strongRec = false;   /* only sent (fully aligned) calls are saved */
     var setup = sendS ? sendS.label : (strongRec ? sigT : "");
     if (!setup || !r.forecast || !r.forecast.plan || !r.live) { delete SA.pend[s]; return; }
     var stored = setup;
@@ -15622,7 +15626,26 @@ brainIndex();
   /* v500 MARKET OPEN: when a stock market opens (US 09:30 New York, UK 08:00 London, weekdays), clear today's
      signal-sent markers and run a full signal check, so the open sends its signals again even if already sent today. */
   (function marketOpenScan() {
-    var OPENS = [{ name: "US", tz: "America/New_York", mins: 9 * 60 + 30 }, { name: "UK", tz: "Europe/London", mins: 8 * 60 }];
+    /* opening times in local time; re matches the market's group in the watchlist */
+    var OPENS = [
+      { name: "US", re: /Stock CFDs \u00b7 US$/, tz: "America/New_York", mins: 9 * 60 + 30 },
+      { name: "UK", re: /Stock CFDs \u00b7 UK$/, tz: "Europe/London", mins: 8 * 60 },
+      { name: "Germany", re: /Stock CFDs \u00b7 Germany$/, tz: "Europe/Berlin", mins: 9 * 60 },
+      { name: "France", re: /Stock CFDs \u00b7 France$/, tz: "Europe/Paris", mins: 9 * 60 },
+      { name: "Netherlands", re: /Stock CFDs \u00b7 Netherlands$/, tz: "Europe/Amsterdam", mins: 9 * 60 },
+      { name: "Belgium", re: /Stock CFDs \u00b7 Belgium$/, tz: "Europe/Brussels", mins: 9 * 60 },
+      { name: "Spain", re: /Stock CFDs \u00b7 Spain$/, tz: "Europe/Madrid", mins: 9 * 60 },
+      { name: "Italy", re: /Stock CFDs \u00b7 Italy$/, tz: "Europe/Rome", mins: 9 * 60 },
+      { name: "Austria", re: /Stock CFDs \u00b7 Austria$/, tz: "Europe/Vienna", mins: 9 * 60 },
+      { name: "Switzerland", re: /Stock CFDs \u00b7 Switzerland$/, tz: "Europe/Zurich", mins: 9 * 60 },
+      { name: "Sweden", re: /Stock CFDs \u00b7 Sweden$/, tz: "Europe/Stockholm", mins: 9 * 60 },
+      { name: "Norway", re: /Stock CFDs \u00b7 Norway$/, tz: "Europe/Oslo", mins: 9 * 60 },
+      { name: "Finland", re: /Stock CFDs \u00b7 Finland$/, tz: "Europe/Helsinki", mins: 10 * 60 },
+      { name: "Greece", re: /Stock CFDs \u00b7 Greece$/, tz: "Europe/Athens", mins: 10 * 60 },
+      { name: "Portugal", re: /Stock CFDs \u00b7 Portugal$/, tz: "Europe/Lisbon", mins: 8 * 60 },
+      { name: "Canada", re: /Stock CFDs \u00b7 Canada$/, tz: "America/Toronto", mins: 9 * 60 + 30 },
+      { name: "Brazil", re: /Stock CFDs \u00b7 Brazil$/, tz: "America/Sao_Paulo", mins: 10 * 60 }
+    ];
     var fired = {};
     function parts(tz) {
       var o = {};
@@ -15648,8 +15671,48 @@ brainIndex();
         clearToday("stark_strong_sent");
         clearToday("stark_scan_sent");
         clearToday("stark_chart_scan_sent");
+        window.SCAN_GROUP_RE = mk.re; window.SCAN_GROUP_UNTIL = Date.now() + 3 * 60000;   /* this market's instruments only while it sends */
         setTimeout(function () { try { checkSignals(true); } catch (e) {} }, 60000);   /* one minute for fresh quotes */
       });
+    }, 15000);
+  })();
+  /* 5PM US SCAN: at 17:00 Johannesburg time, while the US stock market is open (09:30 to 16:00 New York, weekdays),
+     send a fresh set of US stock signals. Runs once a day, and only for US stocks during that run. */
+  window.SCAN_TIME = { tz: "Africa/Johannesburg", hour: 17, minute: 0 };
+  window.SCAN_GROUP_UNTIL = 0; window.SCAN_GROUP_RE = null;
+  (function usFivePmScan() {
+    function parts(tz) {
+      var o = {};
+      new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, year: "numeric", month: "2-digit", day: "2-digit" })
+        .formatToParts(new Date()).forEach(function (p) { o[p.type] = p.value; });
+      return o;
+    }
+    function usOpenNow() {
+      var o = parts("America/New_York");
+      if (o.weekday === "Sat" || o.weekday === "Sun") return false;
+      var m = (+o.hour % 24) * 60 + (+o.minute);
+      return m >= 9 * 60 + 30 && m < 16 * 60;
+    }
+    function clearToday(key) {
+      try {
+        var today = new Date().toISOString().slice(0, 10), m = JSON.parse(localStorage.getItem(key) || "{}") || {};
+        Object.keys(m).forEach(function (k) { if (k.indexOf(today) !== -1 || m[k] === today) delete m[k]; });
+        localStorage.setItem(key, JSON.stringify(m));
+      } catch (e) {}
+    }
+    setInterval(function () {
+      if (document.hidden) return;
+      var j = parts(window.SCAN_TIME.tz), now = (+j.hour % 24) * 60 + (+j.minute);
+      var target = window.SCAN_TIME.hour * 60 + window.SCAN_TIME.minute;
+      var id = "US5PM " + j.year + "-" + j.month + "-" + j.day;
+      if (now < target || now >= target + 5) return;
+      try { if (localStorage.getItem("stark_5pm_fired") === id) return; } catch (e) {}
+      if (!usOpenNow()) return;
+      try { localStorage.setItem("stark_5pm_fired", id); } catch (e) {}
+      clearToday("stark_strong_sent");
+      clearToday("stark_scan_sent");
+      window.SCAN_GROUP_RE = /Stock CFDs \u00b7 US$/; window.SCAN_GROUP_UNTIL = Date.now() + 3 * 60000;   /* US stocks only while this run sends */
+      setTimeout(function () { try { checkSignals(true); } catch (e) {} }, 60000);   /* one minute for fresh quotes */
     }, 15000);
   })();
   setTimeout(updateSigCounter, 1500);
