@@ -6881,9 +6881,7 @@ brainIndex();
       if (!want) return false;
       /* market direction rule: no market reading, or a trade against it, means no signal */
       if (window.marketBlocks && window.marketBlocks(sym, want === "BUY" ? 1 : -1)) return false;
-      if (Date.now() < (window.SCAN_GROUP_UNTIL || 0) && window.SCAN_GROUP_RE) {   /* market open or 5pm run: that market's instruments only */
-        try { var gU = groupOf(sym); if (!gU || !window.SCAN_GROUP_RE.test(String(gU.name || gU.id || ""))) return false; } catch (e) { return false; }
-      }
+      /* v600: the market-group restriction is removed. Every instrument sends as soon as its setup meets the criteria. */
       /* v394: engulfing candle is not a send gate (it is an entry pattern in the confirmed gate) */
       /* v311: no performance, five-check or WAIT gate. A side is ready when Smart Analysis permits it, or the price signal or its lean points that way. */
       /* v435: a STRONG BUY or STRONG SELL is sent only with normal or better volume. Without it the call is sent as the plain BUY or SELL, or not at all. */
@@ -15627,7 +15625,7 @@ brainIndex();
       setTimeout(function () { checkSignals(false); }, 120000);
     } else SIG_CHECK.tries = 0;
   }
-  setInterval(function () { checkSignals(false); }, 3600e3);   /* v312: automatic check every hour */
+  setInterval(function () { checkSignals(false); }, 60e3);   /* v600: live check every minute, so a signal sends as soon as its setup qualifies */
   /* v500 MARKET OPEN: when a stock market opens (US 09:30 New York, UK 08:00 London, weekdays), clear today's
      signal-sent markers and run a full signal check, so the open sends its signals again even if already sent today. */
   (function marketOpenScan() {
