@@ -6314,7 +6314,7 @@ brainIndex();
     var out = [], seen = {};
     function add(s) { if (s && !seen[s] && out.length < LIVE_CAP) { seen[s] = 1; out.push(s); } }
     openSymbols().filter(function (x) { return !closedAndLoaded(x); }).forEach(add);
-    add("ES=F"); add("^FTSE");   /* market direction: S&P 500 and FTSE 100 are always loaded */
+    add("SPY"); add("EWU");   /* market direction: always loaded */
     return out;
   }
   function backgroundSymbols() {
@@ -12168,7 +12168,6 @@ brainIndex();
       ? fmtPrice(q.price) + (f.day != null ? ' <span class="' + (up ? "up" : "dn") + '">' + (up ? "+" : "") + f.day.toFixed(2) + "% today</span>" : "")
       : (q.err ? esc(q.err) : "No price yet");
     priceLine += freshTag(s);
-    try { priceLine += " " + window.marketPillHtml(s); } catch (e) {}
     var meta = (q.src ? q.src : "") + (q.asOf ? " · end-of-day " + new Date(q.asOf).toISOString().slice(0, 10) : "") + (q.at ? " · updated " + new Date(q.at).toLocaleTimeString() : "");
     var fxDet = /^[A-Z]{3}\/[A-Z]{3}$/.test(s || "");   /* v448: forex charts are hourly only */
     var views = fxDet ? [["Hourly", "h"]] : [["Daily", "d"], ["Weekly", "w"], ["Monthly", "m"], ["Yearly", "y"]];
@@ -12236,7 +12235,8 @@ brainIndex();
       return '<button type="button" data-dtpage="' + n + '" style="flex:1;padding:8px 10px;border-radius:999px;cursor:pointer;font-weight:700;border:1px solid ' +
         (on ? '#c9a227' : '#758696') + ';background:' + (on ? '#c9a227' : 'transparent') + ';color:' + (on ? '#0b0e13' : '#eaf7ff') + '">' + label + '</button>';
     };
-    var pagesBar = '<div class="dt-pages" style="display:flex;gap:8px;margin:10px 0">' + pgBtn(3, 'PAGE 3 · STARK ANALYSIS') + '</div>';   /* v417: the BACKTEST 12 MONTHS block shows on every page, since the instrument now opens on page 3 */   /* v314: SMART SIGNALS button removed from the instrument page (the Smart Signals calendar stays on the home screen) */
+    var mktBar = ""; try { mktBar = window.marketPillHtml(s); } catch (e) {}
+    var pagesBar = '<div class="dt-pages" style="display:flex;justify-content:center;gap:8px;margin:10px 0">' + mktBar + '</div>';   /* v417: the BACKTEST 12 MONTHS block shows on every page, since the instrument now opens on page 3 */   /* v314: SMART SIGNALS button removed from the instrument page (the Smart Signals calendar stays on the home screen) */
     var topHtml = head + '<div id="stark-scorecard"></div>' + '' + pagesBar + (pg === 4
       ? '<div id="dt-page4">' + (window.ssPageHtml ? window.ssPageHtml() : '') + '</div>'
       : pg === 3 ?'<div id="dt-page3">' + smartPageHtml(s) + '</div>' : pg === 2
@@ -14450,7 +14450,7 @@ brainIndex();
   }
   /* MARKET DIRECTION: the broad index reads rising, falling or mixed.
      Rising market: no SELL is allowed. Falling market: no BUY is allowed. Mixed: both are allowed. */
-  window.MARKET_IDX = { US: "ES=F", UK: "^FTSE" };
+  window.MARKET_IDX = { US: "SPY", UK: "EWU" };   /* SPY tracks the S&P 500; EWU tracks the UK market (FTSE 100 proxy) */
   window.marketIndexFor = function (s) {
     try { var g = groupOf(s); if (/\.L$/.test(s || "") || (g && /UK/i.test(String(g.name || g.id || "")))) return window.MARKET_IDX.UK; } catch (e) {}
     return window.MARKET_IDX.US;
