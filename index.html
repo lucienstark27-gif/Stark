@@ -3789,6 +3789,7 @@ brainIndex();
         var c = prov.creds();
         if (!c) return null;
         if (tonyOpen(prov.id)) { passed.push(prov.name + " (paused)"); return null; }
+        if (prov.id === "yh" && budLeft("yh") <= 60 && sym !== "SPY" && sym !== "EWU") return null;   /* v502: last 60 Yahoo calls of the day are kept for the market indexes SPY and EWU */
         if (budLeft(prov.id) <= 0) { tonyHealth(prov.id, false, "daily allowance used"); errors.push(prov.name + ": daily allowance used, skipped until 00:00 UTC"); return null; }
         if (prov.id !== "td") budSpend(prov.id);   // Twelve Data is counted per call in its queue
         tried++;
@@ -6466,6 +6467,9 @@ brainIndex();
     });
     /* order: the whole US stock category first, then your own instruments, then the rest */
     syms = syms.filter(usStock).concat(syms.filter(function (x) { return !usStock(x) && firstSet[x]; }), syms.filter(function (x) { return !usStock(x) && !firstSet[x]; }));
+    /* v501 FIX: the market direction indexes (SPY, EWU) go first. Without them the market reading stays missing and every signal is blocked. */
+    var MKT_FIRST = ["SPY", "EWU"];
+    syms = MKT_FIRST.filter(function (m) { return syms.indexOf(m) !== -1; }).concat(syms.filter(function (x) { return MKT_FIRST.indexOf(x) === -1; }));
     if (!syms.length) { setStatus(skippedClosed ? "Open markets are live · " + skippedClosed + " closed markets idle (no calls)" : "Open a group to load prices"); render(); return Promise.resolve(); }
 
     if (!anyCredsConfigured()) {
