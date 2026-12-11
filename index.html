@@ -14760,14 +14760,7 @@ brainIndex();
         if (dirCh !== sdS) { res.notes.push("No " + (sdS > 0 ? "buy" : "sell") + " trade setup on the chart, so the call stays WAIT (a " + sig + " needs a chart setup in the same direction)."); sig = "WAIT"; }
       }
     } catch (e) {}
-    /* v511: ENGULFING FIRST for every Smart Analysis signal. A BUY or SELL stays a signal only while an engulfing candle
-       in that direction is forming or has formed. Otherwise the call is WAIT, whatever the other checks say. */
-    try {
-      if (/BUY|SELL/.test(sig)) {
-        var egN = engulfing(s), egWant = /BUY/.test(sig) ? "BUY" : "SELL";
-        if (!egN || egN.dir !== egWant) { res.notes.push("No " + (egWant === "BUY" ? "bullish" : "bearish") + " engulfing candle yet, so the call stays WAIT."); sig = "WAIT"; }
-      }
-    } catch (e) {}
+    /* engulfing candle is not a gate on the signal (removed by request): it is only the trigger alert and a note */
     /* v501: PERFORMANCE FIRST. Smart Analysis's BUY or SELL needs every performance period to agree in that direction.
        If the periods do not agree, the call is WAIT, whatever the chart or the five checks say. */
     try {
