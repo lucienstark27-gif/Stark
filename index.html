@@ -24117,11 +24117,9 @@ html.compact header .brand .hd{row-gap:0!important}
   function place() {
     var cc = document.getElementById("check-counter"), t = document.getElementById("tony-heart");
     if (!cc || !t) return;
-    var btn = document.getElementById("cc-all"), sc = document.getElementById("sc-all");
-    /* one fixed order, shared with bar-buttons-v375-js: counters, Refresh, CHECK AGAIN, TONY, CHECK SIGNALS */
-    var anchor = (sc && sc.parentNode === cc) ? sc : btn;   /* order: counters, Refresh, CHECK AGAIN, CHECK SIGNALS, TONY */
-    if (t.parentNode !== cc || (anchor && t.previousElementSibling !== anchor)) {
-      if (anchor) cc.insertBefore(t, anchor.nextSibling); else cc.appendChild(t);
+    /* v604: the TONY status pill sits BELOW the counter bar, on its own line, so the counters are not cramped */
+    if (t.parentNode !== cc.parentNode || t.previousElementSibling !== cc) {
+      cc.parentNode.insertBefore(t, cc.nextSibling);
     }
   }
   place();
