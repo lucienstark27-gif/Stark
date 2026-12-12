@@ -6874,6 +6874,28 @@ brainIndex();
   }
   /* READY GATE: a signal goes to Telegram or the signals calendar only when its market is open and the instrument's current
      signal is the same BUY or SELL. WAIT is never sent. */
+  /* v603: one engulfing pair. a = the candle before, b = the candle after. Bullish: red a, green b whose body covers a's body. Bearish is the mirror. */
+  function engulfPairOk(a, b, want) {
+    var pc = a.c, po = a.o != null ? a.o : a.c, cc = b.c, co = b.o != null ? b.o : a.c;
+    var pB = Math.abs(pc - po), cB = Math.abs(cc - co);
+    if (!(pB > 0) || !(cB > pB)) return false;
+    if (want === "BUY") return pc < po && cc > co && co <= pc && cc >= po;
+    return pc > po && cc < co && co >= pc && cc <= po;
+  }
+  /* v603: searches the daily bars for an engulfing candle in the signal's direction:
+     (1) yesterday's closed candle engulfing the day before it, or (2) today's live candle engulfing yesterday. */
+  function engulfSetupOk(s, side) {
+    try {
+      var want = (side === 1 || side === "BUY") ? "BUY" : (side === -1 || side === "SELL") ? "SELL" : null;
+      if (!want) return false;
+      var bars = saFillBars(tgBars(s)), n = bars.length;
+      if (n < 3) return false;
+      if (engulfPairOk(bars[n - 3], bars[n - 2], want)) return true;
+      if (engulfPairOk(bars[n - 2], bars[n - 1], want)) return true;
+      return false;
+    } catch (e) { return false; }
+  }
+  window.engulfSetupOk = engulfSetupOk;
   function sigReady(sym, side) {
     try {
       /* v264: the market-closed rule is removed: a signal that passes is sent, open or shut */
@@ -6882,7 +6904,9 @@ brainIndex();
       /* market direction rule: no market reading, or a trade against it, means no signal */
       if (window.marketBlocks && window.marketBlocks(sym, want === "BUY" ? 1 : -1)) return false;
       /* v600: the market-group restriction is removed. Every instrument sends as soon as its setup meets the criteria. */
-      /* v394: engulfing candle is not a send gate (it is an entry pattern in the confirmed gate) */
+      /* v603: ENGULFING GATE. A BUY or SELL is searched for as an engulfing candle: either yesterday's closed daily candle
+         engulfing the day before it, or today's live candle engulfing yesterday's close, in the same direction. No engulfing, no send. */
+      if (!engulfSetupOk(sym, want === "BUY" ? 1 : -1)) return false;
       /* v311: no performance, five-check or WAIT gate. A side is ready when Smart Analysis permits it, or the price signal or its lean points that way. */
       /* v435: a STRONG BUY or STRONG SELL is sent only with normal or better volume. Without it the call is sent as the plain BUY or SELL, or not at all. */
       var volOK = function (x) { return window.strongVolOk ? !!window.strongVolOk(x) : true; };
