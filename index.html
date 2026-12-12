@@ -7455,7 +7455,7 @@ brainIndex();
         el = document.createElement("div");
         el.id = "check-counter";
         el.className = "check-counter";
-        el.innerHTML = '<span class="cc-item"><small>Checked trades</small><b id="cc-n">0/0</b></span><span class="cc-item"><small>Fully loaded</small><b id="cc-l" style="color:#f5e6a8">0/0</b></span><span class="cc-item"><small>Signals checked</small><b id="sc-n" style="color:#4caf6a">0/0</b></span><button type="button" class="btn" id="sc-all">CHECK SIGNALS</button><button type="button" class="btn" id="cc-all">CHECK AGAIN</button>';
+        el.innerHTML = '<span class="cc-item"><small>Fully loaded</small><b id="cc-l" style="color:#f5e6a8">0/0</b></span><button type="button" class="btn" id="sc-all">CHECK SIGNALS</button><button type="button" class="btn" id="cc-all">CHECK AGAIN</button>';
         document.body.appendChild(el);
         document.getElementById("cc-all").addEventListener("click", checkAgainNow);
         document.getElementById("sc-all").addEventListener("click", function () { checkSignals(true); });
@@ -15657,7 +15657,7 @@ brainIndex();
     var fd = document.getElementById("fd-status");
     if (!fd) {
       fd = document.createElement("span"); fd.id = "fd-status"; fd.className = "cc-item";
-      var sc = document.getElementById("sc-n"), anchor = sc ? sc.closest(".cc-item") : null;
+      var lc = document.getElementById("cc-l"), anchor = lc ? lc.closest(".cc-item") : null;
       if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(fd, anchor.nextSibling); else bar.appendChild(fd);
     }
     /* v602: keep the counters and the finder in one row */
