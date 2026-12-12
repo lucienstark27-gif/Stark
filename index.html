@@ -1,6 +1,51 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta charset="utf-8">
+<script id="seal-page">
+/* Open the app address with #seal on the end to lock keys into this file. The app itself does not start then. */
+window.addEventListener("hashchange",function(){if(location.hash==="#seal")location.reload();});
+if(location.hash==="#seal")(function(){
+  window.stop();
+  document.documentElement.innerHTML="<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Seal keys<\/title><style>:root{color-scheme:light dark}body{font:16px sans-serif;margin:16px;max-width:520px}input,button{width:100%;box-sizing:border-box;padding:10px;margin:4px 0 12px;font:inherit}<\/style><\/head><body><h3>Lock your keys into index.html<\/h3>\n<p>Everything happens on this device. Leave a box empty to keep what is already sealed.<\/p>\n<label>App password<input type=\"password\" id=\"pw\" autocomplete=\"off\"><\/label>\n<label>Paste your whole key list (name, then value)<textarea id=\"list\" rows=\"8\" style=\"width:100%;box-sizing:border-box\" autocomplete=\"off\" spellcheck=\"false\"><\/textarea><\/label>\n<details><summary>Or type keys one by one<\/summary><div id=\"f\"><\/div><\/details>\n<button id=\"go\">Make new index.html<\/button><p id=\"msg\"><\/p><\/body>";
+
+var F={finage:"Finage",av:"Alpha Vantage",td:"Twelve Data",fh:"Finnhub",eod:"EODHD",alpacaId:"Alpaca key ID",alpacaSecret:"Alpaca secret",groq:"Groq",claudeKey:"Claude",metaToken:"MetaApi token",metaAccount:"MetaApi account ID",tgBot:"Telegram bot token",tgChat:"Telegram chat ID"};
+function $(i){return document.getElementById(i)}
+var N={FINAGE_API_KEY:"finage",ALPHAVANTAGE_API_KEY:"av",TWELVEDATA_API_KEY:"td",FINNHUB_API_KEY:"fh",EODHD_API_KEY:"eod",ALPACA_KEY_ID:"alpacaId",ALPACA_SECRET_KEY:"alpacaSecret",GROQ_API_KEY:"groq",GROQ_MODEL:"groqModel",GROQ_VISION_MODEL:"groqVision",CLAUDE_API_KEY:"claudeKey",METAAPI_TOKEN:"metaToken",METAAPI_ACCOUNT_ID:"metaAccount",METAAPI_REGION:"metaRegion",TELEGRAM_BOT_TOKEN:"tgBot",TELEGRAM_CHAT_ID:"tgChat",TELEGRAM_WEBHOOK_SECRET:"tgWebhook"};
+function parseList(t){
+  var o={},used=[],w=t.split(/[\s=]+/).filter(Boolean);
+  for(var i=0;i<w.length-1;i++)if(N.hasOwnProperty(w[i])&&!N.hasOwnProperty(w[i+1])){o[N[w[i]]]=w[i+1];used.push(w[i]);i++}
+  return {keys:o,used:used};
+}
+function b64(a){var s="";a.forEach(function(c){s+=String.fromCharCode(c)});return btoa(s)}
+function bytes(x){return Uint8Array.from(atob(x),function(c){return c.charCodeAt(0)})}
+async function seal(html,pw,add){
+  var name="var KEYS_"+"VAULT",re=new RegExp(name+' = "([^"]+)";'),m=re.exec(html);
+  if(!m)throw new Error("That file has no key vault.");
+  var p=m[1].split("."),base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+  var key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:bytes(p[0]),iterations:210000},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+  var plain;
+  try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(p[1])},key,bytes(p[2]))}catch(e){throw new Error("Wrong password. Nothing was changed.")}
+  var keys=Object.assign(JSON.parse(new TextDecoder().decode(plain)),add);
+  var iv=crypto.getRandomValues(new Uint8Array(12));
+  var ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},key,new TextEncoder().encode(JSON.stringify(keys))));
+  var vault=p[0]+"."+b64(iv)+"."+b64(ct);
+  return html.replace(re,function(){return name+' = "'+vault+'";'});
+}
+Object.keys(F).forEach(function(id){$("f").insertAdjacentHTML("beforeend","<label>"+F[id]+'<input type="password" autocomplete="off" id="k-'+id+'"></label>')});
+$("go").onclick=async function(){
+  try{
+    if(!$("pw").value)throw new Error("Type the app password.");
+    var got=parseList($("list").value),add=got.keys;Object.keys(F).forEach(function(id){var v=$("k-"+id).value.trim();if(v)add[id]=v});
+    $("msg").textContent="Working…";
+    var r=await fetch(location.pathname,{cache:"no-store"});if(!r.ok)throw new Error("Could not read the app file.");
+    var out=await seal(await r.text(),$("pw").value,add);
+    var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([out],{type:"text/html"}));a.download="index.html";a.click();
+    $("msg").textContent="Done. Sealed "+Object.keys(add).length+" items"+(got.used.length?": "+got.used.join(", "):"")+". Upload the downloaded index.html.";
+  }catch(e){$("msg").textContent=e.message}
+};
+})();
+</script>
 <script id="friday-silent-until-unlock">
 /* Friday does not speak until the app is unlocked: while the login page is up, every spoken line is dropped at once.
    This is set before any other script runs, so no line can slip through. */
@@ -58,7 +103,7 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
 <script>var STARK_LOCAL=true;if(/[?&]compact=1/.test(location.search))document.documentElement.classList.add("compact");</script>
 <script id="stark-browser-build">
 /* BROWSER BUILD (no server). The page's /api/ calls are answered here, in this browser:
-   - keys live in this browser (localStorage "stark_keys_v2"), set in Settings
+   - keys are typed in Settings and held in memory only (never saved on the device)
    - Telegram and Friday's AI (Groq) are called directly from the page
    - backups are files you download and restore
    - sync checks a published copy (manifest.json + index.html), verifies its checksum,
@@ -67,9 +112,19 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
 (function () {
   var realFetch = window.fetch.bind(window);
   var KEYS_KEY = "stark_keys_v2", SYNC_KEY = "stark_sync_v2";
-  var ENV_NAMES = ["FINAGE_API_KEY","GROQ_API_KEY","CLAUDE_API_KEY","CLAUDE_BASE_URL","CLAUDE_MODEL","CLAUDE_PROXY_URL","CLAUDE_PROXY_TOKEN","GROQ_MODEL","GROQ_VISION_MODEL","FINNHUB_API_KEY","TWELVEDATA_API_KEY","EODHD_API_KEY","ALPACA_KEY_ID","ALPACA_SECRET_KEY","ALPHAVANTAGE_API_KEY","TICKER_API_KEY","METAAPI_TOKEN","METAAPI_ACCOUNT_ID","METAAPI_REGION","STOOQ_APIKEY","TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_ID","TELEGRAM_WEBHOOK_SECRET","NOTIFY_TOKEN_2"];
-  function loadKeys() { try { return JSON.parse(localStorage.getItem(KEYS_KEY) || "{}") || {}; } catch (e) { return {}; } }
-  function saveKeys(k) { localStorage.setItem(KEYS_KEY, JSON.stringify(k)); }
+  var ENV_NAMES = ["FINAGE_API_KEY","GROQ_API_KEY","CLAUDE_API_KEY","CLAUDE_BASE_URL","CLAUDE_MODEL","CLAUDE_PROXY_URL","CLAUDE_PROXY_TOKEN","GROQ_MODEL","GROQ_VISION_MODEL","FINNHUB_API_KEY","TWELVEDATA_API_KEY","EODHD_API_KEY","ALPACA_KEY_ID","ALPACA_SECRET_KEY","ALPHAVANTAGE_API_KEY","TICKER_API_KEY","METAAPI_TOKEN","METAAPI_ACCOUNT_ID","METAAPI_REGION","TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_ID","TELEGRAM_WEBHOOK_SECRET","NOTIFY_TOKEN_2"];
+  /* Keys and tokens are held in memory only and are cleared when the page reloads. Only these plain settings are saved. */
+  var PLAIN = ["CLAUDE_BASE_URL","CLAUDE_MODEL","CLAUDE_PROXY_URL","GROQ_MODEL","GROQ_VISION_MODEL","METAAPI_REGION","TELEGRAM_CHAT_ID"];
+  var MEM = {};
+  function stored() { try { return JSON.parse(localStorage.getItem(KEYS_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function plainOnly(k) { var o = {}; PLAIN.forEach(function (n) { if (k[n]) o[n] = k[n]; }); return o; }
+  function loadKeys() { return Object.assign(plainOnly(stored()), MEM); }
+  function saveKeys(k) {
+    Object.keys(k).forEach(function (n) { if (PLAIN.indexOf(n) < 0) MEM[n] = k[n]; });
+    try { localStorage.setItem(KEYS_KEY, JSON.stringify(plainOnly(k))); } catch (e) {}
+  }
+  /* erase keys that an older version saved on this device */
+  try { if (localStorage.getItem(KEYS_KEY)) localStorage.setItem(KEYS_KEY, JSON.stringify(plainOnly(stored()))); localStorage.removeItem("stark_keys"); } catch (e) {}
   function loadSync() { try { return Object.assign({ updateUrl: "", version: "", lastCheck: 0, lastError: "", pendingVersion: "" }, JSON.parse(localStorage.getItem(SYNC_KEY) || "{}")); } catch (e) { return { updateUrl: "", version: "", lastCheck: 0, lastError: "", pendingVersion: "" }; } }
   function saveSync(s) { localStorage.setItem(SYNC_KEY, JSON.stringify(s)); }
   function locked() { return document.documentElement.classList.contains("fr-locked"); }
@@ -400,11 +455,30 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
     "/api/sync-rollback": function () { return jres(400, { error: "This build keeps no older copies. Keep the file you had, or restore a backup." }); },
   };
   var unavailable = ["/api/yahoo", "/api/stooq", "/api/finage", "/api/metaapi", "/api/news", "/api/gdelt", "/api/newsrank", "/api/article", "/api/econ", "/api/volume", "/api/send-signals", "/api/telegram"];
+  /* MetaTrader symbols and candles, read straight from MetaApi by this page. Read requests only. */
+  function metaDirect(q) {
+    var k = loadKeys(), token = String(k.METAAPI_TOKEN || "").trim(), id = String(k.METAAPI_ACCOUNT_ID || "").trim();
+    if (!token || !id) return Promise.resolve(jres(503, { error: "MetaApi token or account ID is not set" }));
+    var region = String(k.METAAPI_REGION || "london").trim().toLowerCase().replace(/\s+/g, "-");
+    var action = q.get("action"), tf = q.get("tf"), host = action === "candles" ? "mt-market-data-client-api-v1." : "mt-client-api-v1.";
+    var url = "https://" + host + region + ".agiliumtrade.ai/users/current/accounts/" + encodeURIComponent(id);
+    if (action === "symbols") url += "/symbols";
+    else if (action === "candles") url += "/historical-market-data/symbols/" + encodeURIComponent(q.get("symbol")) + "/timeframes/" + encodeURIComponent(tf) + "/candles?limit=" + Math.min(1000, +q.get("limit") || 200);
+    else return Promise.resolve(jres(404, { error: "not found" }));
+    return realFetch(url, { cache: "no-store", headers: { "auth-token": token } }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (d) {
+        if (!r.ok || !d) return jres(502, { error: (d && d.message) || "MetaApi HTTP " + r.status });
+        if (action === "symbols") return jres(200, { symbols: d });
+        return jres(200, { candles: d.map(function (c) { return { t: Date.parse(c.time), o: c.open, h: c.high, l: c.low, c: c.close, v: c.tickVolume }; }).sort(function (x, y) { return x.t - y.t; }) });
+      });
+    }, function () { return jres(502, { error: "Could not reach MetaApi from this browser" }); });
+  }
   window.fetch = function (input, init) {
     var url = typeof input === "string" ? input : (input && input.url) || "";
     var path = url.indexOf("/api/") === 0 ? url : (location.origin !== "null" && url.indexOf(location.origin + "/api/") === 0 ? url.slice(location.origin.length) : "");
     if (!path) return realFetch(input, init);
     var name = path.split("?")[0];
+    if (name === "/api/metaapi") return metaDirect(new URLSearchParams(path.slice(name.length)));
     var method = ((init && init.method) || "GET").toUpperCase();
     if (routes[name]) return Promise.resolve().then(function () { return routes[name](init, method); });
     if (unavailable.indexOf(name) >= 0) return Promise.resolve(jres(503, NOT_HERE));
@@ -2636,6 +2710,12 @@ brainIndex();
     return crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, key, ct).then(function (plain) {
       var obj = JSON.parse(new TextDecoder().decode(plain));
       Object.keys(obj).forEach(function (x) { EMBEDDED_KEYS[x] = obj[x]; });
+      Object.keys(obj).forEach(function (x) { KEYS[x] = KEYS[x] || obj[x]; });   /* every sealed key, not only the price feeds */
+      if (typeof FIELDS !== "undefined" && FIELDS) {   /* also hand them to Telegram and Friday (memory only) */
+        var vals = {};
+        FIELDS.forEach(function (f) { if (f.env && KEYS[f.id]) vals[f.env] = KEYS[f.id]; });
+        fetch("/api/settings", { method: "POST", body: JSON.stringify({ values: vals }) }).catch(function () {});
+      }
       Object.keys(KEYS).forEach(function (x) { KEYS[x] = KEYS[x] || EMBEDDED_KEYS[x] || (x === "finage" ? FINAGE_BUILT_IN : ""); });
       if (typeof buildSourcesPane === "function") buildSourcesPane();   /* redraw the key status now that the keys are open */
       return true;
@@ -3224,7 +3304,7 @@ brainIndex();
     SHIB: "shiba-inu", SNX: "synthetix-network-token", STORJ: "storj", STX: "blockstack", SUSHI: "sushi", UMA: "uma", UNI: "uniswap", XLM: "stellar", XTZ: "tezos", ZEC: "zcash", ZRX: "0x" };
   function cgPair(s) { var m = /^([A-Z0-9]+)\/(USD|EUR|GBP)$/.exec(s || ""); return m && CG_IDS[m[1]] ? { id: CG_IDS[m[1]], vs: m[2].toLowerCase() } : null; }
   /* daily budgets: each source gets a daily allowance. A source is skipped once its allowance is used, and the skip is logged. */
-  var SRC_BUDGET = { finage: 33, eod: 20, cg: 300, binance: 1000, cb: 1000, yh: 2000, td: 800, fh: 5000, alpaca: 5000, stooq: 300, av: 25, avc: 25 };   /* stooq, binance and cg are conservative guesses */
+  var SRC_BUDGET = { finage: 33, eod: 20, cg: 300, binance: 1000, cb: 1000, yh: 2000, td: 800, fh: 5000, alpaca: 5000, av: 25, avc: 25 };   /* stooq, binance and cg are conservative guesses */
   var BUD = null, BUD_KEY = "stark_src_budget";
   function budNow() {
     var d = new Date().toISOString().slice(0, 10);
@@ -3585,20 +3665,6 @@ brainIndex();
       }
     },
     {
-      id: "stooq", name: "Stooq (daily close)",
-      creds: function () { return true; },           // public daily CSV: no key needed
-      supports: function (s) { return !!stSym(s); },
-      quote: function (s) {
-        return stFetch(s).then(function (bars) {
-          var prev = bars[1] || bars[0];
-          return { price: bars[0].c, change: bars[0].c - prev.c, dayPct: (bars[0].c / prev.c - 1) * 100 };
-        });
-      },
-      history: function (s) {
-        return stFetch(s).then(function (bars) { return { daily: bars, hourly: [] }; });
-      }
-    },
-    {
       id: "av", name: "Alpha Vantage (FX)",
       creds: function () { return KEYS.av || null; },
       supports: function (s) { return /^[A-Z]{3}\/[A-Z]{3}$/.test(s) || s === "GC=F"; },
@@ -3777,15 +3843,19 @@ brainIndex();
 
   function runChain(sym, kind) { return tonyRequest(sym, kind, runChainRaw); }
   /* the free ECB feed (Frankfurter) is tried last, so a live forex feed always comes first and the daily rate is only a fallback */
-  function chainOrder(sym) {
+  function chainOrder(sym, kind) {
     var late = sym && usStock(sym) ? { yh: 1, eod: 1 } : {};   // US stocks: the shared Yahoo and EODHD feeds come after the US feeds
     var first = PROVIDERS.filter(function (p) { return p.id !== "fx" && !late[p.id]; });
     var lateP = ["yh", "eod"].map(function (id) { return PROVIDERS.filter(function (p) { return p.id === id && late[id]; })[0]; }).filter(Boolean);
-    return first.concat(lateP, PROVIDERS.filter(function (p) { return p.id === "fx"; }));
+    var order = first.concat(lateP, PROVIDERS.filter(function (p) { return p.id === "fx"; }));
+    /* forex prices: ask the free Frankfurter feed first, to save the 25 Alpha Vantage calls a day. Metals and history keep the old order. */
+    if (kind === "quote" && /^[A-Z]{3}\/[A-Z]{3}$/.test(sym || "") && !/^X(AU|AG|PT|PD)\//.test(sym))
+      order.sort(function (x, y) { return (y.id === "fx") - (x.id === "fx"); });
+    return order;
   }
   function runChainRaw(sym, kind) {
     var errors = [], tried = 0, passed = [];
-    return chainOrder(sym).reduce(function (p, prov) {
+    return chainOrder(sym, kind).reduce(function (p, prov) {
       return p.then(function (found) {
         if (found) return found;
         if (!prov[kind] || !prov.supports(sym)) return null;
@@ -8160,10 +8230,9 @@ brainIndex();
     { id: "claudeUrl", env: "CLAUDE_PROXY_URL", plain: true, label: "Claude proxy URL (Friday's brain)", note: "Optional, only if you still use a Cloudflare Worker. The direct Claude key above is used first." },
     { id: "claudeToken", env: "CLAUDE_PROXY_TOKEN", label: "Claude proxy password", note: "The FRIDAY_TOKEN you set on the Worker." },
     { id: "groq", env: "GROQ_API_KEY", label: "Groq API key (fallback only)", note: "Only used if no Claude proxy is set." },
-    { id: "stooq", env: "STOOQ_APIKEY", label: "Stooq API key", note: "Only needed if Stooq asks for one." },
-    { id: "metaToken", env: "METAAPI_TOKEN", label: "MetaApi token (MetaTrader charts)", note: "Leave empty if you do not use MetaTrader." },
+    { id: "metaToken", env: "METAAPI_TOKEN", label: "MetaApi token (MetaTrader charts)", note: "Use a read-only token." },
     { id: "metaAccount", env: "METAAPI_ACCOUNT_ID", label: "MetaApi account ID", note: "The account ID from your MetaApi dashboard." },
-    { id: "metaRegion", env: "METAAPI_REGION", plain: true, label: "MetaApi region", note: "For example new-york or london." },
+    { id: "metaRegion", env: "METAAPI_REGION", plain: true, label: "MetaApi region", note: "For example london or new-york." },
     { id: "tgBot", env: "TELEGRAM_BOT_TOKEN", label: "Telegram bot token", note: "From BotFather. Used to send signal alerts." },
     { id: "tgChat", env: "TELEGRAM_CHAT_ID", plain: true, label: "Telegram chat ID", note: "The chat ID that receives the alerts." },
     { id: "tgWebhook", env: "TELEGRAM_WEBHOOK_SECRET", label: "Telegram webhook secret", note: "Optional. Only if you use the Telegram webhook." },
@@ -8173,7 +8242,7 @@ brainIndex();
   ];
   function keyStatus(id) {
     if (id === "fx") return "free · no key ✓";
-    if (KEYS[id]) return "saved on this computer ✓";
+    if (KEYS[id]) return "entered for this session ✓";
     return EMBEDDED_KEYS[id] ? "built in ✓" : "not set";
   }
   function buildSourcesPane() {
@@ -8244,7 +8313,7 @@ brainIndex();
       W.hist = {}; W.histAt = {};
       saveStore();
       buildSourcesPane();
-      $("src-msg").textContent = j.saved ? "Saved to this computer (data/settings.json)." : "No key typed.";
+      $("src-msg").textContent = j.saved ? "Keys entered for this session. They clear when the page reloads." : "No key typed.";
       refreshAll();
     }).catch(function (e) {
       $("src-msg").textContent = "Not saved: " + (e && e.message ? e.message : e) + ". Check that stark.js is running and the app token is set.";
@@ -8324,7 +8393,7 @@ brainIndex();
       .then(function () {
         $("env-paste").value = "";
         buildSourcesPane();
-        $("env-msg").textContent = "Imported and saved " + keys.length + " key" + (keys.length === 1 ? "" : "s") + ": " + keys.join(", ") + ".";
+        $("env-msg").textContent = "Imported for this session: " + keys.length + " key" + (keys.length === 1 ? "" : "s") + ": " + keys.join(", ") + ".";
         refreshAll();
       })
       .catch(function (e) { $("env-msg").textContent = "Not saved: " + (e && e.message ? e.message : e) + ". Check that stark.js is running and the app token is set."; });
