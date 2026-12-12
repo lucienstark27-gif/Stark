@@ -15625,6 +15625,33 @@ brainIndex();
       setTimeout(function () { checkSignals(false); }, 120000);
     } else SIG_CHECK.tries = 0;
   }
+  /* v601 SIGNAL FINDER: walks every instrument one at a time, round the clock, one full pass per hour.
+     Each step computes that instrument's Smart Analysis and sends it if its setup qualifies. The bottom bar shows the search. */
+  var FINDER = { idx: 0, cycle: 0, found: 0, timer: null };
+  function finderBar() {
+    var bar = document.getElementById("check-counter"); if (!bar) return null;
+    var fd = document.getElementById("fd-status");
+    if (!fd) { fd = document.createElement("span"); fd.id = "fd-status"; fd.className = "cc-item"; bar.appendChild(fd); }
+    return fd;
+  }
+  function finderStep() {
+    var syms = [];
+    try { syms = allSymbolsList() || []; } catch (e) { syms = []; }
+    if (!syms.length) { FINDER.timer = setTimeout(finderStep, 5000); return; }
+    if (FINDER.idx >= syms.length) { FINDER.idx = 0; FINDER.cycle++; FINDER.found = 0; }
+    var s = syms[FINDER.idx];
+    try {
+      saCached(s);
+      if (sigReady(s, 1) || sigReady(s, -1)) { FINDER.found++; smartStrongSweep(); }
+    } catch (e) { (window.logErr || function () {})("signal finder", e); }
+    FINDER.idx++;
+    try {
+      var fd = finderBar();
+      if (fd) fd.innerHTML = "<small>Finder searching</small> <b style=\"color:#4caf6a\">" + FINDER.idx + "/" + syms.length + "</b> <small>" + s + " · cycle " + (FINDER.cycle + 1) + " · found " + FINDER.found + "</small>";
+    } catch (e) {}
+    FINDER.timer = setTimeout(finderStep, Math.max(500, Math.floor(3600e3 / syms.length)));
+  }
+  setTimeout(finderStep, 8000);
   setInterval(function () { checkSignals(false); }, 60e3);   /* v600: live check every minute, so a signal sends as soon as its setup qualifies */
   /* v500 MARKET OPEN: when a stock market opens (US 09:30 New York, UK 08:00 London, weekdays), clear today's
      signal-sent markers and run a full signal check, so the open sends its signals again even if already sent today. */
