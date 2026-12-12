@@ -15631,7 +15631,14 @@ brainIndex();
   function finderBar() {
     var bar = document.getElementById("check-counter"); if (!bar) return null;
     var fd = document.getElementById("fd-status");
-    if (!fd) { fd = document.createElement("span"); fd.id = "fd-status"; fd.className = "cc-item"; bar.appendChild(fd); }
+    if (!fd) {
+      fd = document.createElement("span"); fd.id = "fd-status"; fd.className = "cc-item";
+      var sc = document.getElementById("sc-n"), anchor = sc ? sc.closest(".cc-item") : null;
+      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(fd, anchor.nextSibling); else bar.appendChild(fd);
+    }
+    /* v602: keep the counters and the finder in one row */
+    bar.style.flexWrap = "nowrap"; bar.style.overflowX = "auto"; bar.style.gap = "8px";
+    fd.style.whiteSpace = "nowrap";
     return fd;
   }
   function finderStep() {
@@ -15647,7 +15654,7 @@ brainIndex();
     FINDER.idx++;
     try {
       var fd = finderBar();
-      if (fd) fd.innerHTML = "<small>Finder searching</small> <b style=\"color:#4caf6a\">" + FINDER.idx + "/" + syms.length + "</b> <small>" + s + " · cycle " + (FINDER.cycle + 1) + " · found " + FINDER.found + "</small>";
+      if (fd) fd.innerHTML = "<small>Finder</small><b style=\"color:#4caf6a\">" + FINDER.idx + "/" + syms.length + "</b><small>" + s + " · c" + (FINDER.cycle + 1) + " · found " + FINDER.found + "</small>";
     } catch (e) {}
     FINDER.timer = setTimeout(finderStep, Math.max(500, Math.floor(3600e3 / syms.length)));
   }
