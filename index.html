@@ -674,7 +674,7 @@ window.fetch=function(){var p=of.apply(this,arguments);try{F.inflight++;F.total+
   }
   function mbPush(){
     MB_T=null;
-    if(!mbToken()){MB_STATE.err="Server backup is off: connect Telegram first, which saves the app token.";return Promise.resolve();}
+    if(!mbToken()){MB_STATE.err="Server backup is off: add the Telegram bot token and chat ID in Data sources.";return Promise.resolve();}
     var pass=mbPass();
     if(!pass){MB_STATE.err="Set a memory passphrase in the vault card to turn on the server backup.";return Promise.resolve();}
     if(!window.crypto||!crypto.subtle){MB_STATE.err="This browser cannot encrypt the backup.";return Promise.resolve();}
@@ -745,7 +745,7 @@ window.fetch=function(){var p=of.apply(this,arguments);try{F.inflight++;F.total+
     try{rSet.call(ls,"stark_backup_at",String(Date.now()));}catch(e){}
     return "FRIDAYS_MEMORY.json";
   }
-  window.FRIDAYS_SYNC={status:function(){return "saved in the vault on this phone"+(MB_STATE.at?" · server backup "+new Date(MB_STATE.at).toLocaleTimeString():"")+(MB_STATE.err?" · "+MB_STATE.err:"");},ok:function(){return true;},now:function(){return Promise.resolve(true);},download:download,pull:mbPull,setPass:function(){mbSetPass();},push:function(){MB_STATE.err="";return mbPush().then(mbShow);}};
+  window.FRIDAYS_SYNC={status:function(){return "saved in the vault on this phone"+(MB_STATE.at?" · server backup "+new Date(MB_STATE.at).toLocaleTimeString():"")+(MB_STATE.err?" · "+MB_STATE.err:"");},ok:function(){return true;},now:function(){return Promise.resolve(true);},download:download,pull:mbPull,setPass:function(){mbSetPass();},on:function(){ if(!mbToken()){ MB_STATE.err="Server backup needs the Telegram bot token and chat ID (Data sources). Add them, then tap Turn on server backup again."; mbShow(); return; } if(!mbPass()){ if(!mbSetPass()) return; } MB_STATE.err=""; mbShow(); mbPush().then(mbShow); },push:function(){MB_STATE.err="";return mbPush().then(mbShow);}};
   window.FRIDAYS_BRAIN=BRAIN;
 })();
 </script>
@@ -1751,6 +1751,7 @@ header{background:linear-gradient(180deg,#2e1519,#27161b)!important;box-shadow:0
       <button class="act" id="vaultArchive">Download lifetime archive (all restore points)</button>
       <button class="act" id="vaultRestore">Restore from backup file</button></div>
       <p class="note"><b>1. Vault (this phone):</b> saves by itself and keeps a daily restore point. Pick one below to go back.<br><b>2. Server backup (this computer):</b> an encrypted copy that follows you to a new phone. Set a passphrase once; after that it saves by itself.</p>
+      <button class="act" id="vaultServerOn" style="margin-top:6px">Turn on server backup</button>
       <button class="act" id="vaultServerPass" style="margin-top:6px">Set or change memory passphrase</button>
       <button class="act" id="vaultServerRestore" style="margin-top:6px">Restore memory from server backup (new phone)</button>
       <p class="note" id="vaultServerMsg">Server backup: waiting for the first save.</p>
@@ -23041,7 +23042,8 @@ body.wl-open #groups .gbody{background:rgba(26,13,16,.82)}
     });
   }
   document.addEventListener("click",function(e){
-    var t=e.target&&e.target.closest?e.target.closest("#vaultDl,#vaultShare,#vaultArchive,#vaultRestore,#vaultServerPass,#vaultServerRestore,#vaultSnapBtn"):null;if(!t)return;
+    var t=e.target&&e.target.closest?e.target.closest("#vaultDl,#vaultShare,#vaultArchive,#vaultRestore,#vaultServerOn,#vaultServerPass,#vaultServerRestore,#vaultSnapBtn"):null;if(!t)return;
+    if(t.id==="vaultServerOn"){window.FRIDAYS_SYNC.on();return;}
     if(t.id==="vaultServerPass"){window.FRIDAYS_SYNC.setPass();return;}
     if(t.id==="vaultServerRestore"){window.FRIDAYS_SYNC.pull().then(function(done){if(done)location.reload();}).catch(function(e){var m=document.getElementById("vaultServerMsg");if(m)m.textContent="Restore failed: "+(e&&e.message?e.message:e);});return;}
     if(t.id==="vaultRestore"){pick();return;}
