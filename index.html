@@ -3844,7 +3844,7 @@ brainIndex();
   function runChain(sym, kind) { return tonyRequest(sym, kind, runChainRaw); }
   /* the free ECB feed (Frankfurter) is tried last, so a live forex feed always comes first and the daily rate is only a fallback */
   function chainOrder(sym, kind) {
-    var late = sym && usStock(sym) ? { yh: 1, eod: 1 } : {};   // US stocks: the shared Yahoo and EODHD feeds come after the US feeds
+    var late = sym && usStock(sym) ? { yh: 1, eod: 1 } : (sym && /\.L$/.test(sym) ? { eod: 1 } : {});   // US stocks: Yahoo and EODHD come after the US feeds. UK shares (.L): Yahoo first, EODHD is the fallback
     var first = PROVIDERS.filter(function (p) { return p.id !== "fx" && !late[p.id]; });
     var lateP = ["yh", "eod"].map(function (id) { return PROVIDERS.filter(function (p) { return p.id === id && late[id]; })[0]; }).filter(Boolean);
     var order = first.concat(lateP, PROVIDERS.filter(function (p) { return p.id === "fx"; }));
@@ -6612,19 +6612,20 @@ brainIndex();
         await Promise.all(Array.from({ length: 6 }, uw));   // was 3
       }
       // then the other markets: stocks outside the US through the Yahoo proxy, in parallel batches
-      var eodSyms = syms.filter(function (x) { return eodOk(x) && !usStock(x); }), eodErr = "";
-      if (eodSyms.length && KEYS.eod) {
-        setStatus("EODHD " + eodSyms.length + " UK symbols…");
-        try { await eodLoad(eodSyms, done, force); } catch (e) { eodErr = "EODHD: " + e.message; }
-        render();
-        eodSyms.forEach(function (x) { if (done[x] && window.saSettle) window.saSettle(x); });
-      }
-      var yhSyms = syms.filter(function (x) { return yhOk(x) && !done[x]; }), yhErr = "";
+      var yhSyms = syms.filter(function (x) { return yhOk(x) && !done[x]; }), yhErr = "";   // UK shares (.L) go to Yahoo first
       if (yhSyms.length) {
         setStatus("Yahoo " + yhSyms.length + " symbols…");
         try { await yhLoad(yhSyms, done, force); } catch (e) { yhErr = "Yahoo proxy: " + e.message; }
         render();
         yhSyms.forEach(function (x) { if (done[x] && window.saSettle) window.saSettle(x); });
+      }
+      /* EODHD is the fallback for UK shares Yahoo did not price (daily budget kept for these) */
+      var eodSyms = syms.filter(function (x) { return eodOk(x) && !usStock(x) && !done[x]; }), eodErr = "";
+      if (eodSyms.length && KEYS.eod) {
+        setStatus("EODHD fallback " + eodSyms.length + " UK symbols…");
+        try { await eodLoad(eodSyms, done, force); } catch (e) { eodErr = "EODHD: " + e.message; }
+        render();
+        eodSyms.forEach(function (x) { if (done[x] && window.saSettle) window.saSettle(x); });
       }
       if (window.volFillStooq) { window.volFillStooq(syms.filter(function (x) { return yhOk(x) || fxPairOk(x); })).then(function () { render(); }, function () {}); }   /* v439: volume runs in the background; the refresh does not wait for it */   // v432: volume for stocks Yahoo returned without it
       // free FX first: one request fills every forex pair at once, no spacing, no key
@@ -7492,6 +7493,8 @@ brainIndex();
     var q = W.quotes[s];
     return !!(q && q.err && q.price == null && /paused|out of allowance|no key|not set up/i.test(q.err));
   }
+  /* done trying: the instrument has a price or an error, and no request for it is in flight. Drives the side-market dot. */
+  window.symSettled = function (s) { var q = W.quotes[s]; return !!q && (q.price != null || !!q.err) && !(W.pending && W.pending[s]); };
   function checkCounter() {
     var total = 0, done = 0, loaded = 0, blocked = 0, D = getDay();
     allGroups().forEach(function (g) {
@@ -7540,6 +7543,8 @@ brainIndex();
       if (n) n.textContent = c.done + "/" + c.total;
       var nl = document.getElementById("cc-l");
       if (nl) nl.textContent = c.loaded + "/" + c.total + (c.blocked ? "  (" + c.blocked + " waiting for a source)" : "");
+      var ta = document.getElementById("tony-arc");   /* stop the loading pulse on the market bulbs once everything is loaded */
+      if (ta) ta.classList.toggle("bulbs-settled", c.total > 0 && c.loaded >= c.total);
       flushDay();
     } catch (e) {}
   }
@@ -12491,7 +12496,7 @@ brainIndex();
     if (!freshQuote(s) || !W.hist[s] || Date.now() - (W.histAt[s] || 0) > HIST_TTL) {
       if (!W.pending) W.pending = {};
       W.pending[s] = true;
-      var job = (eodOk(s) && KEYS.eod) ? eodLoad([s], {}, false) : loadSymbol(s);
+      var job = loadSymbol(s);   /* UK shares: Yahoo first, EODHD fallback (same chain as the refresh) */
       Promise.resolve(job).then(function () { delete W.pending[s]; render(); return volProxyLoad([s], true); }).then(function () { if (W.detail === s) renderDetail(); });
     } else {
       volProxyLoad([s], true).then(function () { if (W.detail === s) renderDetail(); });
@@ -23775,6 +23780,8 @@ body:not(.wl-open) #groups{overflow:visible!important;max-height:none!important;
   50%{filter:drop-shadow(0 0 8px #ff1a1a) drop-shadow(0 0 20px #ff1a1a);opacity:1}
 }
 #tony-arc .arc-path.arc-off{fill:#000!important;stroke:#000!important;filter:none!important;animation:none!important}
+/* all instruments fully loaded: the loading pulse stops, the running bulbs hold a steady glow */
+#tony-arc.bulbs-settled .arc-path.arc-running{animation:none!important;opacity:1!important;filter:drop-shadow(0 0 4px #5fe6ff) drop-shadow(0 0 12px #1e90ff)!important}
 </style>
 <style id="compact-detail">
 /* compact signal boxes, the six checks side by side, and the chart sized to fit one screen */
@@ -24546,7 +24553,7 @@ body.mr-on #check-counter{left:6px!important;right:6px!important}   /* checked-t
       var g=allGroups().filter(function(x){return x.id===gid;})[0];
       if(!g||!g.items||!g.items.length) return false;
       var ok=true;
-      g.items.forEach(function(it){ if(it[1]&&!isFullyLoaded(it[1])) ok=false; });
+      g.items.forEach(function(it){ if(it[1]&&!(window.symSettled&&window.symSettled(it[1]))) ok=false; });   /* the dot stops once every instrument in the market is settled (loaded, failed or waiting), with no request in flight */
       return ok;
     }catch(e){ return false; }
   }
