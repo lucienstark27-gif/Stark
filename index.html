@@ -230,6 +230,10 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
         return openaiBackup(b, false).then(function (r2) { return r2.ok ? r2 : viaGroq(prev || r); });
       });
     }
+    /* v613: Groq is the main route when its key is saved; Claude and the relay run side by side as the backup */
+    if (k.GROQ_API_KEY) {
+      return viaGroq(null).then(function (r) { return r && r.ok ? r : (k.CLAUDE_API_KEY ? claudeDirect(k, b, false).then(function (r2) { return r2.ok ? r2 : viaRelay(r2); }) : viaRelay(r)); });
+    }
     if (k.CLAUDE_API_KEY) {
       return claudeDirect(k, b, false).then(function (r) { return r.ok ? r : viaRelay(r); });
     }
@@ -8120,7 +8124,17 @@ brainIndex();
     }
   });
 
-  $("refresh").addEventListener("click", function () { W.force = true; W.loadAll = true; refreshAll(allSymbolsList()); });
+  /* v615: Refresh is a full reset. Every count goes back to 0 (checked trades, fully loaded, signals), the finder starts again,
+     and every instrument is reloaded, so the counts climb back up as prices arrive. */
+  $("refresh").addEventListener("click", function () {
+    try {
+      var D = getDay(); D.checked = {}; D.sigChecked = {}; dayChanged = true; flushDay();
+      CHECK_BASE = {}; Object.keys(W.quotes).forEach(function (k) { CHECK_BASE[k] = W.quotes[k]; });
+      FINDER.idx = 0; FINDER.cycle = 0; FINDER.found = 0;
+      updateCheckCounter();
+    } catch (e) {}
+    W.force = true; W.loadAll = true; refreshAll(allSymbolsList());
+  });
   /* unlocking starts the price load straight away, for every symbol; fresh cached quotes are skipped, so no extra requests are made */
   document.addEventListener("stark:unlocked", function () { refreshAll(); });
 
@@ -8691,7 +8705,7 @@ brainIndex();
       MT_AVG = signalPeriods(perfF).length ? avgMove(perfF) : null;
       /* the trade plan goes on the picture too: entry, stop and the 1:1 target, from the same plan as the text */
       var pl = null; try { pl = (side === 1 || side === -1) ? signalPlanOf(sym, side) : null; } catch (e) { pl = null; }
-      var lv = pl ? { entry: pl.entry, stop: pl.stop, tgt: pl.t15, tgtLabel: "Target 1.5 ATR" } : planLevelsFor(sym);   /* fix: no side given, or no setup plan: still draw the plan */   /* v514: the chart target is the 1.5 ATR target, the same as the trade plan text */
+      var lv = pl ? { entry: pl.entry, stop: pl.stop, tgt: pl.target, tgtLabel: "Target" } : planLevelsFor(sym);   /* fix: no side given, or no setup plan: still draw the plan */   /* v514: the chart target is the 1.5 ATR target, the same as the trade plan text */
       var view = { key: "auto", n: 120, off: -Math.round(120 * 0.2), cross: null, prep: mtPrep(daily), title: sym + " · 1D", note: "", py: 1, pm: null, range: null, levels: lv };
       var inner = mtDraw(view);
       if (inner) xml = '<svg xmlns="http://www.w3.org/2000/svg" width="' + MT_W + '" height="' + MT_H + '" viewBox="0 0 ' + MT_W + ' ' + MT_H + '" style="background:#000;font-family:Arial,sans-serif">' + inner + "</svg>";
@@ -9110,6 +9124,8 @@ brainIndex();
     alertUser([[sym, txt, plan || ""]]);                                           /* 1. phone alert */
     var tok = calTok();
     recordSignalToCalendar(tok, sym, side, txt, plan || "");                        /* 2. signal calendar */
+    /* v608: the track record is saved in the same step as the send, so a sent signal always has its track-record row */
+    try { if (srd0(sym)) salRecord(srd0(sym)); } catch (e) {}
     try { trLog("signal", txt + " " + name + " (" + sym + ")" + (plan ? ". " + plan : ""), sym); memSave(); } catch (e) {}   /* 2b. the in-app diary */
     /* 2c. the trades calendar in the app, logged at the same moment as the send */
     try { clAdd([{ sym: sym, name: name, group: groupOf(sym), side: side, sk: sendNow.kind === "r" ? "r" : "c", force: true, setup: txt, plan: plan || "" }]); } catch (e) {}
@@ -12453,6 +12469,7 @@ brainIndex();
       return;
     }
     if (e.target.closest("#dt-addtrade") && W.detail) { addTradeFromDetail(W.detail); return; }
+    if (e.target.closest("#dt-manual-track") && W.detail) { manualTrackAdd(W.detail); return; }   /* v609: manual call straight to the track record */
     if (e.target.closest("#dt-addrem") && W.detail) { remAdd(W.detail); return; }
     var tg = e.target.closest("[data-tg]");
     if (tg && W.detail) {
@@ -13734,10 +13751,27 @@ brainIndex();
     if (stop == null || !isFinite(stop)) stop = side > 0 ? entry - (tm.atr || 0) : entry + (tm.atr || 0);
     var risk = Math.abs(entry - stop);
     if (!(risk > 0)) return null;
-    var t15 = entry + side * 1.5 * ((tm && tm.atr) || risk), t5 = entry + side * 2 * risk;
+    /* v610: ONE target only. It is 1:2 of the risk, then pulled in to sit just before the nearest support (for a buy) or
+       resistance (for a sell) that lies between the entry and that target. */
+    var t5 = entry + side * 2 * risk;
+    var lv = null; try { lv = smartLevels(s); } catch (e) { lv = null; }
+    var levels = [];
+    if (lv) {
+      if (lv.hi != null) levels.push(lv.hi); if (lv.lo != null) levels.push(lv.lo);
+      if (lv.pivot != null) levels.push(lv.pivot);
+      if (lv.r1 != null) levels.push(lv.r1); if (lv.s1 != null) levels.push(lv.s1);
+    }
+    var pad = Math.max(0.1 * risk, 1e-9), target = t5, hit = null;
+    levels.forEach(function (L) {
+      if (!isFinite(L)) return;
+      var between = side > 0 ? (L > entry && L <= t5) : (L < entry && L >= t5);   /* the level sits between entry and target */
+      if (!between) return;
+      var cand = side > 0 ? L - pad : L + pad;                                   /* just before the level */
+      if (hit == null || (side > 0 ? cand < target : cand > target)) { hit = L; target = cand; }
+    });
     var setup = setupName(s, side, tm);
-    return { setup: setup, entry: entry, stop: stop, t15: t15, t5: t5,
-      text: "Setup: " + setup + ". Entry " + fmtPrice(entry) + ", stop " + fmtPrice(stop) + ", target 1.5 ATR " + fmtPrice(t15) + ", target 1:2 " + fmtPrice(t5) + "." };
+    return { setup: setup, entry: entry, stop: stop, target: target, tgt: target, levelHit: hit, t5: t5,
+      text: "Setup: " + setup + ". Entry " + fmtPrice(entry) + ", stop " + fmtPrice(stop) + ", target " + fmtPrice(target) + (hit != null ? " (just before the " + (side > 0 ? "resistance" : "support") + " at " + fmtPrice(hit) + ")" : "") + "." };
   }
   function alertUser(list) {        // one message, one vibration, one notification for everything that changed
     list = list || [];   /* v397: the CONFIRMED TRADE NOW / REVERSAL label gates alerts upstream */
@@ -14937,8 +14971,14 @@ brainIndex();
     res.signal = sig;
     res.confirmGate = confirmedGate(s, sig, res);
     try { var pdt = window.patternDetail && window.patternDetail(s); if (pdt) res.notes.push("Pattern: " + pdt); } catch (e) {}
-    res.confirmed = !!(res.confirmGate.ok && /^STRONG (BUY|SELL)$/.test(sig));
+    /* v605: CONFIRMED needs the entry as well. A call whose notes say "no fresh entry" is never confirmed or sent. */
+    var entryOk605 = !!(res.decision && res.decision.send);
+    /* v606: the label and the note read one result. The note text is res.decision.text; the label is shown only when that note says Confirmed. */
+    var noteSaysOk606 = !!(res.decision && res.decision.send && /^Confirmed:/.test(String(res.decision.text || "")));
+    res.confirmed = !!(res.confirmGate.ok && entryOk605 && noteSaysOk606 && /^STRONG (BUY|SELL)$/.test(sig));
     res.confirmedLabel = res.confirmed ? "CONFIRMED TRADE NOW " + (/BUY/.test(sig) ? "BUY" : "SELL") : null;
+    /* v606: if the note does not say Confirmed, no label is shown anywhere */
+    if (res.decision && !res.decision.send) { res.confirmed = false; res.confirmedLabel = null; }
     /* v382: a REVERSAL is sent as soon as it is identified and Smart Analysis gives a BUY or SELL in its direction (no other wait). */
     /* v395: a reversal is sent on the turn read by the reversal engine plus an engulfing candle: a closed candle on the
        previous day, or a live engulfing candle still forming. Smart Analysis's own call (its BUY/SELL or STRONG label) does not gate it. */
@@ -14957,7 +14997,8 @@ brainIndex();
     var engGo = res.engulfTrigger;
     /* plain BUY or SELL from Smart Analysis is sent and saved as well (no engulfing needed for a plain call) */
     /* ALL RULES MUST ALIGN: only a confirmed trade is sent. Partial or mixed calls (plain, STRONG without the full gate, or reversals alone) are not sent. */
-    res.sendLabel = res.confirmed ? res.confirmedLabel : null;
+    /* v605: the send label comes only from the confirmed label, which now requires the entry check to pass */
+    res.sendLabel = (res.confirmed && res.confirmedLabel && /^CONFIRMED TRADE NOW (BUY|SELL)$/.test(res.confirmedLabel)) ? res.confirmedLabel : null;
     if (res.sendLabel && window.marketBlocks(s, /SELL/.test(res.sendLabel) ? -1 : 1)) res.sendLabel = null;   /* market direction rule: nothing is sent against the market */
     res.sendKind = res.sendLabel ? "c" : null;
     /* forecast: the lean, the expected range from the average true range, and live levels (always, so it works live) */
@@ -14977,7 +15018,7 @@ brainIndex();
   var SAL_KEY = "stark_sa_log_v1", SAL_MAX = 400, SAL_EXPIRE = 21 * 864e5;
   /* v381: the track record keeps only CONFIRMED TRADE NOW calls. Older entries (plain, STRONG or CONFIRMED BUY/SELL from earlier rules)
      are moved to a backup key first, so nothing is lost, and then removed from the track record. */
-  function salKeep(x) { return /^((CONFIRMED TRADE NOW|REVERSAL|STRONG) )?(BUY|SELL)$/.test(String(x && x.sig || "")); }
+  function salKeep(x) { return /^((CONFIRMED TRADE NOW|REVERSAL|STRONG) )?(BUY|SELL)$/.test(String(x && x.sig || "")) && !(x && x.noteNotConfirmed); }   /* v607: rows whose note is not Confirmed are removed */
   function salLoad() {
     try {
       var o = JSON.parse(localStorage.getItem(SAL_KEY));
@@ -15008,11 +15049,31 @@ brainIndex();
   }
   /* v245: the trade setup is the only gate for sends: the price signal plus its setup checks (engulfing, fresh entry, five checks, volume).
      Friday's call and Smart Analysis's score are guidance only and do not gate anything. */
+  /* v609 MANUAL TRACK RECORD: you enter a call for any instrument; it is saved straight to the track record, marked MANUAL. */
+  function manualTrackAdd(sym) {
+    var q = W.quotes[sym] || {}, px = q.price;
+    var side = (prompt("Side for " + nameOf(sym) + ": type BUY or SELL", "BUY") || "").trim().toUpperCase();
+    if (side !== "BUY" && side !== "SELL") { alert("Enter BUY or SELL."); return; }
+    var entry = parseFloat(prompt("Entry price", px != null ? String(px) : "") || "");
+    var stop = parseFloat(prompt("Stop price", "") || "");
+    var target = parseFloat(prompt("Target price", "") || "");
+    if (!isFinite(entry) || !isFinite(stop) || !isFinite(target)) { alert("Entry, stop and target must be numbers."); return; }
+    if ((side === "BUY" && !(stop < entry && target > entry)) || (side === "SELL" && !(stop > entry && target < entry))) { alert("Stop and target must sit on the correct side of the entry for a " + side + "."); return; }
+    var now = Date.now();
+    SAL.items.unshift({ id: now.toString(36) + Math.random().toString(36).slice(2, 5), sym: sym, name: nameOf(sym), side: side, sig: "MANUAL " + side, score: 0, conf: 0, at: now,
+      px: entry, stop: stop, t1: target, t2: null, atr: null, f: {}, say: "Manual call entered by you.", news: [], state: "open", hb: null, pat: "", manual: true, noteNotConfirmed: false });
+    salSave();
+    try { if (typeof renderDetail === "function") renderDetail(); } catch (e) {}
+    alert("Saved to the track record: " + side + " " + nameOf(sym) + " at " + entry + ", stop " + stop + ", target " + target + ". Marked MANUAL.");
+  }
+  window.manualTrackAdd = manualTrackAdd;
   function salRecord(r) {
     var now = Date.now(), s = r.sym;
     /* v381: only a CONFIRMED TRADE NOW call is saved. Smart Analysis has already checked it, so it skips the extra engulfing check. */
     /* v386: the track record saves confirmed trades and reversals (sent), and also STRONG BUY / STRONG SELL from Smart Analysis
        (recorded only, never sent). */
+    /* v607: the save follows the note. A call whose decision is not "Confirmed" is never saved to the track record. */
+    if (!(r.decision && r.decision.send && /^Confirmed:|^Reversal:/.test(String(r.decision.text || "")))) { delete SA.pend[s]; return; }
     var sendS = saSendOf(r), sigT = String(r.signal || "").trim();
     var strongRec = false;   /* only sent (fully aligned) calls are saved */
     var setup = sendS ? sendS.label : (strongRec ? sigT : "");
@@ -15680,7 +15741,10 @@ brainIndex();
       var fd = finderBar();
       if (fd) fd.innerHTML = "<small>Finder</small><b style=\"color:#4caf6a\">" + FINDER.idx + "/" + syms.length + "</b><small>" + s + " · c" + (FINDER.cycle + 1) + " · found " + FINDER.found + "</small>";
     } catch (e) {}
-    FINDER.timer = setTimeout(finderStep, Math.max(500, Math.floor(3600e3 / syms.length)));
+    /* v614: one pass finishes in about 15 minutes, then the finder waits an hour before the next cycle starts */
+    var PASS_MS = 15 * 60e3, GAP_MS = 60 * 60e3;
+    if (FINDER.idx >= syms.length) { FINDER.timer = setTimeout(finderStep, GAP_MS); }
+    else FINDER.timer = setTimeout(finderStep, Math.max(200, Math.floor(PASS_MS / syms.length)));
   }
   setTimeout(finderStep, 8000);
   setInterval(function () { checkSignals(false); }, 60e3);   /* v600: live check every minute, so a signal sends as soon as its setup qualifies */
@@ -18883,6 +18947,8 @@ if(frTeachFirst(t))return;if(frTypoPending(t))return;if(frCareAsk(t))return;
   var _arc=window.TONY&&window.TONY.arcCommand?window.TONY.arcCommand(String(t).trim()):null;if(_arc){reply(_arc);return;}
   var tl=t.toLowerCase();
   if(/\?\s*$/.test(t)){frAsk(t);return;}   /* a question with ? is answered */
+  /* v611: a spoken sentence of four words or more that is not a command is a conversation: Friday answers it */
+  if(quiet!==true&&t.split(/\s+/).length>=4&&!frIsExactCmd(t)&&!NAV_VERB.test(tl)){frAsk(t);return;}
   if(FR_NAV_PENDING){var pa=FR_NAV_PENDING;FR_NAV_PENDING=null;if(/^(yes|yeah|yep|yup|go|go on|ok|okay|sure|take me|do it)\b/.test(tl)){navAsk(pa);return;}if(/^no\b/.test(tl)){reply("Staying on this screen, Mr Stark. Tell me what to do here.");return;}}
   if(NAV_VERB.test(tl)&&!/^(close|hide|next|previous|back|go back|return|minimi[sz]e)\b/.test(tl)){FR_NAV_PENDING=t;reply(frScreenNow()+" Shall I take you there, or do you want this on the screen? Say yes to go.");return;}
   if(frNavWithFollow(t)||tkAsk(t)||tkMoreAsk(t)){return;}var _md=fbMode(t);t=_md.t||t;FB.mode=_md.m;var _sf=fbSafety(t);if(_sf){reply(_sf);return;}var _tc=fbLearn(t)||fbLearnWord(t);if(_tc){reply(_tc);return;}if(FB.mode==="chat"){var _ca=fbConv(t);remember(t,_ca,null);reply(_ca);return;}try{var _fi=find(t.toLowerCase());if(_fi)frSetInst(_fi);}catch(e){}
@@ -19754,7 +19820,7 @@ window.__sttResult=function(text){var r=window.__srActive;if(!r||!r.onresult)ret
 window.__sttError=function(code){var r=window.__srActive;if(r&&r.onerror)r.onerror({error:code});};
 window.__sttEnd=function(){var r=window.__srActive;window.__srActive=null;if(r&&r.onend)r.onend({});};
 var SR=window.AndroidSTT?NativeSR:(window.SpeechRecognition||window.webkitSpeechRecognition||null),mic=document.createElement("button");
-if(SR){var _ti=document.getElementById("fr-i");if(_ti)_ti.insertBefore(mic,document.getElementById("fr-s"));mic.textContent="🎙";mic.title="Talk to Friday";mic.setAttribute("aria-label","Talk to Friday");}
+/* v612: the chat-box microphone is removed; the single app microphone (frv-mic) is the only one */
 var WAKE=/^\W*(hey |ok |okay |hi )?(?:veronica|friday)\b/i;
 function stopListening(){listening=false;frvPaint();frDualStop();frMeterStop();if(rec){try{rec.abort();}catch(x){}rec=null;}mic.classList.remove("rec");T.placeholder="Ask FRIDAY…";}
 var MIC={fails:0};
@@ -24258,6 +24324,13 @@ html.nw-noscroll,html.nw-noscroll body{overflow:hidden!important;height:100%!imp
 #mkt-rail .mr-st.na{color:#8a94a6}
 #mkt-rail .mr-item.flag{background-color:#0d131c;background-image:linear-gradient(rgba(8,12,20,.55),rgba(8,12,20,.8)),var(--flag);background-size:cover;background-position:center;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.9)}
 #mkt-rail .mr-item.flag.on{border-color:#2e9d55}
+#mkt-rail .mr-item{position:relative}
+#mkt-rail .mr-ring{position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;border:1px solid rgba(60,255,160,.12)}
+#mkt-rail .mr-ring::after{content:"";position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#7dffb4;box-shadow:0 0 8px #7dffb4,0 0 14px #33ff99;offset-path:inset(0 round 4px);animation:mrTravel 2.4s linear infinite}
+#mkt-rail .mr-ring.full{border:2px solid #3dff9a;box-shadow:0 0 10px rgba(61,255,154,.6),inset 0 0 8px rgba(61,255,154,.25)}
+#mkt-rail .mr-ring.full::after{display:none}
+@keyframes mrTravel{from{offset-distance:0%}to{offset-distance:100%}}
+
 #mkt-rail .mr-item.flag.off{border-color:#c0392b}
 #mkt-rail .mr-item.flag.na{border-color:#2a3140}
 #mkt-rail .mr-item.flag .mr-st.on,#mkt-rail .mr-item.flag .mr-st.off,#mkt-rail .mr-item.flag .mr-st.na{color:#fff}
@@ -24395,8 +24468,20 @@ body.mr-on #check-counter{left:6px!important;right:6px!important}   /* checked-t
     var name=(isFolder?(euOpen?"▾ ":"▸ "):"")+c.name;
     var label=isFolder?(c.name+" markets, "+(euOpen?"hide":"show")+" countries"):(c.name+" market, "+(expanded?"close":"open")+" instruments");
     return '<button type="button" class="mr-item flag '+cls+(sub?" sub":"")+(expanded&&!isFolder?" opened":"")+'" data-g="'+esc(c.id)+'" data-f="'+c.flag+'" aria-label="'+esc(label)+'" aria-expanded="'+(expanded?"true":"false")+'">'+
-      '<span class="mr-name">'+esc(name)+'</span><span class="mr-time">'+time+'</span><span class="mr-st '+cls+'">'+txt+'</span></button>';
+      '<span class="mr-name">'+esc(name)+'</span><span class="mr-time">'+time+'</span><span class="mr-st '+cls+'">'+txt+'</span>'+
+      (isFolder?'':'<i class="mr-ring'+(catFull(c.id)?' full':'')+'"></i>')+'</button>';
   }
+  /* v616: a category is fully loaded when every instrument in it has a live price and enough daily history */
+  function catFull(gid){
+    try{
+      var g=allGroups().filter(function(x){return x.id===gid;})[0];
+      if(!g||!g.items||!g.items.length) return false;
+      var ok=true;
+      g.items.forEach(function(it){ if(it[1]&&!isFullyLoaded(it[1])) ok=false; });
+      return ok;
+    }catch(e){ return false; }
+  }
+  window.catFull=catFull;
   function build(){
     ensure();
     var now=new Date(),html="",fo=openFolders();
