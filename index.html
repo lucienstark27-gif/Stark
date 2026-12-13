@@ -479,6 +479,8 @@ FB_WORD_LIST:"stark jordan nadia looks dollars really wild crazy suspicious wond
     if (!path) return realFetch(input, init);
     var name = path.split("?")[0];
     if (name === "/api/metaapi") return metaDirect(new URLSearchParams(path.slice(name.length)));
+    /* the server copy of the memory vault is the real Netlify function (netlify/functions/memory.mjs) */
+    if (name === "/api/memory") return realFetch(input, init);
     var method = ((init && init.method) || "GET").toUpperCase();
     if (routes[name]) return Promise.resolve().then(function () { return routes[name](init, method); });
     if (unavailable.indexOf(name) >= 0) return Promise.resolve(jres(503, NOT_HERE));
@@ -648,6 +650,7 @@ window.fetch=function(){var p=of.apply(this,arguments);try{F.inflight++;F.total+
   var MB_T=null, MB_LAST=0, MB_BUSY=false, MB_STATE={at:0,err:""};
   function mbToken(){try{return (window.STARK_TOKEN_STUB ? window.STARK_TOKEN_STUB() : "")||"";}catch(e){return "";}}
   function mbPass(){try{return localStorage.getItem("stark_memory_pass")||"";}catch(e){return "";}}
+  function mbSrvTok(){try{return localStorage.getItem("stark_notify_token")||"";}catch(e){return "";}}
   function mbB64(bytes){var s="";for(var i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);return btoa(s);}
   function mbBytes(x){var s=atob(x),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;}
   function mbRand(n){return crypto.getRandomValues(new Uint8Array(n));}
@@ -668,13 +671,14 @@ window.fetch=function(){var p=of.apply(this,arguments);try{F.inflight++;F.total+
   }
   function mbRev(){return Array.from(mbRand(8)).map(function(b){return b.toString(16).padStart(2,"0");}).join("");}
   function mbCall(method,path,body){
-    var tok=mbToken();
+    var tok=mbSrvTok();
     return fetch(path,{method:method,headers:Object.assign({"X-Stark-Token":tok},body?{"Content-Type":"application/json"}:{}),body:body?JSON.stringify(body):undefined})
       .then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j;});});
   }
   function mbPush(){
     MB_T=null;
     if(!mbToken()){MB_STATE.err="Server backup is off: add the Telegram bot token and chat ID in Data sources.";return Promise.resolve();}
+    if(!mbSrvTok()){MB_STATE.err="Server backup is off: tap Connect Telegram first so the app has the server token.";return Promise.resolve();}
     var pass=mbPass();
     if(!pass){MB_STATE.err="Set a memory passphrase in the vault card to turn on the server backup.";return Promise.resolve();}
     if(!window.crypto||!crypto.subtle){MB_STATE.err="This browser cannot encrypt the backup.";return Promise.resolve();}
@@ -700,7 +704,7 @@ window.fetch=function(){var p=of.apply(this,arguments);try{F.inflight++;F.total+
   function scheduleSync(){ if(MB_T)return; MB_T=setTimeout(function(){ mbPush().then(mbShow); },60000); }
   /* restore from the server copy: asks first, keeps a backup file of the current memory, then replaces it. Resolves true when replaced. */
   function mbPull(){
-    if(!mbToken())return Promise.reject(new Error("Connect Telegram first, so the app has the token."));
+    if(!mbSrvTok())return Promise.reject(new Error("Connect Telegram first, so the app has the server token."));
     return mbCall("GET","/api/memory").then(function(man){
       if(man.v===1){
         /* the earlier token-keyed copy: opened with the token, then restored the same way */
@@ -745,7 +749,7 @@ window.fetch=function(){var p=of.apply(this,arguments);try{F.inflight++;F.total+
     try{rSet.call(ls,"stark_backup_at",String(Date.now()));}catch(e){}
     return "FRIDAYS_MEMORY.json";
   }
-  window.FRIDAYS_SYNC={status:function(){return "saved in the vault on this phone"+(MB_STATE.at?" · server backup "+new Date(MB_STATE.at).toLocaleTimeString():"")+(MB_STATE.err?" · "+MB_STATE.err:"");},ok:function(){return true;},now:function(){return Promise.resolve(true);},download:download,pull:mbPull,setPass:function(){mbSetPass();},on:function(){ if(!mbToken()){ MB_STATE.err="Server backup needs the Telegram bot token and chat ID (Data sources). Add them, then tap Turn on server backup again."; mbShow(); return; } if(!mbPass()){ if(!mbSetPass()) return; } MB_STATE.err=""; mbShow(); mbPush().then(mbShow); },push:function(){MB_STATE.err="";return mbPush().then(mbShow);}};
+  window.FRIDAYS_SYNC={status:function(){return "saved in the vault on this phone"+(MB_STATE.at?" · server backup "+new Date(MB_STATE.at).toLocaleTimeString():"")+(MB_STATE.err?" · "+MB_STATE.err:"");},ok:function(){return true;},now:function(){return Promise.resolve(true);},download:download,pull:mbPull,setPass:function(){mbSetPass();},on:function(){ if(!mbToken()){ MB_STATE.err="Server backup needs the Telegram bot token and chat ID (Data sources). Add them, then tap Turn on server backup again."; mbShow(); return; } if(!mbSrvTok()){ MB_STATE.err="Tap Connect Telegram first so the app has the server token, then tap Turn on server backup again."; mbShow(); return; } if(!mbPass()){ if(!mbSetPass()) return; } MB_STATE.err=""; mbShow(); mbPush().then(mbShow); },push:function(){MB_STATE.err="";return mbPush().then(mbShow);}};
   window.FRIDAYS_BRAIN=BRAIN;
 })();
 </script>
@@ -3097,14 +3101,19 @@ brainIndex();
     if (/HTTP 500/.test(m)) return fail("the server has no app token set (check data/settings.json, then reload)");
     return e;
   }
+  function yhDataName(sym) { return String(sym).replace(/[^A-Za-z0-9._-]/g, "_"); }
+  /* v6_6 GitHub build: prices come from static daily files in data/, written by the scheduled update. Same shape as the old route. */
   function yhGet(syms, range, interval) {
-    /* v159: the saved proxy is tried first; if it fails (dead worker, wrong URL), the built-in /api/yahoo answers instead */
-    var q = "symbols=" + enc(syms.join(",")) + "&range=" + range + "&interval=" + interval;
-    var built = YH_BUILTIN + "?" + q;
-    var viaBuilt = function () { return getJSON(built, null, 30e3).catch(function (e) { throw yhAuthFail(e); }); };
-    if (!KEYS.proxy || KEYS.proxy === YH_BUILTIN) return viaBuilt();
-    var px = KEYS.proxy;
-    return getJSON(px + (px.indexOf("?") >= 0 ? "&" : "?") + q, null, 30e3).catch(function () { return viaBuilt(); });
+    return Promise.all(syms.map(function (sym) {
+      return fetch("data/" + yhDataName(sym) + ".json", { cache: "no-store" }).then(function (r) {
+        if (!r.ok) return null;
+        return r.json();
+      }).catch(function () { return null; });
+    })).then(function (parts) {
+      var out = {};
+      parts.forEach(function (part) { if (part) Object.keys(part).forEach(function (k) { out[k] = part[k]; }); });
+      return out;
+    });
   }
   /* v441: fallback daily history from Stooq (no key) when Yahoo returns nothing for an instrument */
   function histFromStooq(s) {
@@ -6389,8 +6398,8 @@ brainIndex();
   function liveSymbols() {
     var out = [], seen = {};
     function add(s) { if (s && !seen[s] && out.length < LIVE_CAP) { seen[s] = 1; out.push(s); } }
+    (window.CTX_PROXIES || ["SPY", "EWU"]).forEach(add);   /* v619: the market drivers Rule 1 reads (SPY, EWU, FEZ, UUP) are loaded first, so the 60-symbol cap can never drop them */
     openSymbols().filter(function (x) { return !closedAndLoaded(x); }).forEach(add);
-    add("SPY"); add("EWU");   /* market direction: always loaded */
     return out;
   }
   function backgroundSymbols() {
@@ -6543,7 +6552,7 @@ brainIndex();
     /* order: the whole US stock category first, then your own instruments, then the rest */
     syms = syms.filter(usStock).concat(syms.filter(function (x) { return !usStock(x) && firstSet[x]; }), syms.filter(function (x) { return !usStock(x) && !firstSet[x]; }));
     /* v501 FIX: the market direction indexes (SPY, EWU) go first. Without them the market reading stays missing and every signal is blocked. */
-    var MKT_FIRST = ["SPY", "EWU"];
+    var MKT_FIRST = ["SPY", "EWU", "FEZ", "UUP"];
     syms = MKT_FIRST.filter(function (m) { return syms.indexOf(m) !== -1; }).concat(syms.filter(function (x) { return MKT_FIRST.indexOf(x) === -1; }));
     if (!syms.length) { setStatus(skippedClosed ? "Open markets are live · " + skippedClosed + " closed markets idle (no calls)" : "Open a group to load prices"); render(); return Promise.resolve(); }
 
@@ -6942,6 +6951,7 @@ brainIndex();
      on every refresh, background tick and signal check. That made the app slow. The answer is now kept for 20 seconds per symbol. */
   var MCACHE = {};
   function marketClosedFor(s) {
+    if (BT.on) return false;   /* backtest: market hours are not replayed */
     var c = MCACHE[s], now = Date.now();
     if (c && now - c.at < 20e3) return c.v;
     var v = marketClosedRaw(s);
@@ -6977,6 +6987,11 @@ brainIndex();
       /* v264: the market-closed rule is removed: a signal that passes is sent, open or shut */
       var want = (side === 1 || side === "BUY") ? "BUY" : ((side === -1 || side === "SELL") ? "SELL" : "");
       if (!want) return false;
+      if (want === "BUY" || want === "SELL") {   /* a BUY is ready only when confirmed; a SELL when Smart Analysis sends it */
+        var rdy = window.StarkSmartAnalysis && window.StarkSmartAnalysis.cachedOnly ? window.StarkSmartAnalysis.cachedOnly(sym) : null;
+        var sdy = window.saSendOf ? window.saSendOf(rdy) : null;
+        return !!sdy && sdy.side === (want === "BUY" ? 1 : -1);
+      }
       /* market direction rule: no market reading, or a trade against it, means no signal */
       if (window.marketBlocks && window.marketBlocks(sym, want === "BUY" ? 1 : -1)) return false;
       /* v600: the market-group restriction is removed. Every instrument sends as soon as its setup meets the criteria. */
@@ -7311,6 +7326,7 @@ brainIndex();
   var PAT_DETAIL = {};
   var NEWS_AS_OF = null;   /* v409: set by the backtest to the close of the candle being replayed */
   function newsDirFor(s) {
+    if (BT.on) return 0;   /* backtest: past headlines are not available, so news is not replayed */
     try {
       var end = NEWS_AS_OF || Date.now();
       var items = newsFor(s, end - 48 * 3600e3, false).filter(function (x) { return Date.parse(x.ts) <= end; }), sc = 0;
@@ -7659,7 +7675,7 @@ brainIndex();
     ordered.forEach(function (t) { if (oneRow[t.sym]) return; oneRow[t.sym] = 1; bucket(t).push(t); });
     var setupList = [].concat(conf, opp, found).filter(function (t) { return /^STRONG (BUY|SELL)$/.test(signal(t.f) || ""); });
     sigSave();
-    try { clAdd(conf.concat(setupList.filter(function (t) { return t.sk === "f"; }).map(function (t) { return Object.assign({}, t, { sk: "s" }); }))); } catch (e) { (window.logErr || function () {})("strong log", e); }
+    try { var calGateOk = function (t) { try { return !!(window.saSendOf && window.saSendOf(window.StarkSmartAnalysis && window.StarkSmartAnalysis.cachedOnly ? window.StarkSmartAnalysis.cachedOnly(t.sym) : null)); } catch (e) { return false; } }; clAdd(conf.filter(calGateOk).concat(setupList.filter(function (t) { return t.sk === "f" && calGateOk(t); }).map(function (t) { return Object.assign({}, t, { sk: "s" }); }))); } catch (e) { (window.logErr || function () {})("strong log", e); }
     return { conf: rankTrades(conf), opp: rankTrades(opp), found: rankTrades(found), setup: rankTrades(setupList) };
   }
   /* ---- CONFIRMED TRADE LOG: every strong buy and sell is written down the first time it appears each day and kept for good (not 24 hours),
@@ -8877,6 +8893,7 @@ brainIndex();
   }
   /* the live real-time price for a check; the last closed daily close is only the fallback when no live price is loaded */
   function livePx(s, fallback) {
+    if (BT.on) return BT.px != null ? BT.px : fallback;   /* backtest: the replay day's close */
     var q = W.quotes && W.quotes[s];
     return (q && q.price != null && isFinite(q.price) && q.price > 0) ? q.price : fallback;
   }
@@ -8977,9 +8994,12 @@ brainIndex();
      Returns { side: 1 or -1, label, kind: "c" or "r" }, or null for anything else. */
   function saSendOf(r) {
     var l = r && r.sendLabel ? String(r.sendLabel) : "";
-    var m = l.match(/^(?:(CONFIRMED TRADE NOW|REVERSAL|STRONG) )?(BUY|SELL)$/);   /* v413: STRONG BUY and STRONG SELL send too; plain BUY and SELL send too */
+    var m = l.match(/^(?:(CONFIRMED TRADE NOW|CONFIRMED REVERSAL|REVERSAL|STRONG) )?(BUY|SELL)$/);
     if (!m) return null;
-    return { side: m[2] === "BUY" ? 1 : -1, label: l, kind: m[1] === "REVERSAL" ? "r" : "c" };
+    if (m[2] === "BUY" && m[1] !== "CONFIRMED TRADE NOW" && m[1] !== "CONFIRMED REVERSAL") return null;   /* buys go out only when confirmed */
+    if (m[2] === "SELL" && !m[1]) return null;   /* v617: a plain SELL is never sent */
+    if (m[2] === "SELL" && m[1] !== "CONFIRMED TRADE NOW") return null;   /* v6_5: SELL is sent only as the forward setup */
+    return { side: m[2] === "BUY" ? 1 : -1, label: l, kind: (m[1] === "REVERSAL" || m[1] === "CONFIRMED REVERSAL") ? "r" : "c" };
   }
   window.saSendOf = saSendOf;
   function smartPermits(sym, side) {
@@ -9196,14 +9216,16 @@ brainIndex();
         if (r.inLine && r.dir === (side > 0 ? "BUY" : "SELL")) plan = (plan ? plan + " " : "") + "Chart pattern in line: " + r.kind + ".";
       }); });
     } catch (e) {}
-    alertUser([[sym, txt, plan || ""]]);                                           /* 1. phone alert */
+    /* v616: each step is isolated, so a fault in one (for example the phone alert) can no longer stop the calendar, Telegram or the track record */
+    var _step = function (nm, fn) { try { fn(); } catch (e) { try { (window.logErr || function () {})("send " + nm + " " + sym, e); } catch (x) {} } };
+    _step("alert", function () { alertUser([[sym, txt, plan || ""]]); });                                   /* 1. phone alert */
     var tok = calTok();
-    recordSignalToCalendar(tok, sym, side, txt, plan || "");                        /* 2. signal calendar */
+    _step("calendar", function () { recordSignalToCalendar(tok, sym, side, txt, plan || ""); });             /* 2. signal calendar + Telegram */
     /* v608: the track record is saved in the same step as the send, so a sent signal always has its track-record row */
-    try { if (srd0(sym)) salRecord(srd0(sym)); } catch (e) {}
-    try { trLog("signal", txt + " " + name + " (" + sym + ")" + (plan ? ". " + plan : ""), sym); memSave(); } catch (e) {}   /* 2b. the in-app diary */
+    _step("track record", function () { var rr = window.StarkSmartAnalysis && window.StarkSmartAnalysis.cachedOnly ? window.StarkSmartAnalysis.cachedOnly(sym) : null; if (rr) salRecord(rr); });
+    _step("diary", function () { trLog("signal", txt + " " + name + " (" + sym + ")" + (plan ? ". " + plan : ""), sym); memSave(); });   /* 2b. the in-app diary */
     /* 2c. the trades calendar in the app, logged at the same moment as the send */
-    try { clAdd([{ sym: sym, name: name, group: groupOf(sym), side: side, sk: sendNow.kind === "r" ? "r" : "c", force: true, setup: txt, plan: plan || "" }]); } catch (e) {}
+    _step("trades calendar", function () { clAdd([{ sym: sym, name: name, group: groupOf(sym), side: side, sk: sendNow.kind === "r" ? "r" : "c", force: true, setup: txt, plan: plan || "" }]); });
     /* 3. Telegram is sent by recordSignalToCalendar (v248), so the calendar and Telegram always match */
   }
   /* top-right corner of the VISION section: BUYS ONLY (green, bull) when the average move is up, SELLS ONLY (red, bear) when it is down */
@@ -9888,8 +9910,13 @@ brainIndex();
   function tgNum(x) { return typeof x === "number" && !isNaN(x); }
   /* perf 6: the filtered, sorted daily bars are rebuilt only when the history changes, not on every row and every render */
   var tgMemo = {};
+  /* ===== v6_2 BACKTEST: historical replay. BT.on is false during normal use, and every guard below then does nothing. ===== */
+  var BT = { on: false, bars: {}, i: 0, px: null, open: [] };
+  function btBars(s) { var arr = BT.bars[s] || []; return arr.slice(0, BT.i + 1); }
   function tgBars(s) {
-    var arr = (W.hist[s] || {}).daily || [], L = arr.length, last = L ? arr[L - 1] : null;
+    if (BT.on) return btBars(s);   /* backtest: only bars up to the replay day */
+    var arr = (W.hist[s] || {}).daily || [];
+    var L = arr.length, last = L ? arr[L - 1] : null;
     var m = tgMemo[s];
     if (m && m.ref === arr && m.len === L && m.lt === (last && last.t) && m.lc === (last && last.c)) return m.v;
     var v = arr.filter(function (b) { return b && b.c > 0 && !isNaN(b.t); }).slice().sort(function (a, b) { return a.t - b.t; });
@@ -9915,6 +9942,79 @@ brainIndex();
      among the last 12 closed candles; for a sell, the most recent green one. The stop goes under its low (buy) or over its high (sell),
      or beyond any later candle that went further, plus a 0.1 ATR buffer. A stop closer than 0.3 ATR is moved out to 0.3 ATR (inside normal
      noise); farther than 4 ATR, or no pullback candle found, returns null and the caller keeps its older rule. */
+  /* ===== v6_2 STOP RULE: the stop always sits behind the last swing candle (below its low for a BUY, above its high for a SELL),
+     with a quarter of an ATR of room. Engulfing and pullback candle stops can only move it further away, never inside the swing.
+     No trade if the stop is more than 4 ATR away. The live plan, the reward-to-risk gate and the replay all use this stop. ===== */
+  var STOP_BUFFER_ATR = 0.25, STOP_MAX_ATR = 4;
+  function swingStop(s, long, entry, atr) {
+    try {
+      if (!(atr > 0) || !isFinite(entry)) return null;
+      var b = closedBars(s); if (b.length < 12) return null;
+      var pts = swingPoints(b), want = long ? "L" : "H", sw = null;
+      for (var i = pts.length - 1; i >= 0; i--) {
+        var q = pts[i];
+        if (q.type !== want) continue;
+        if (long ? q.p < entry : q.p > entry) { sw = q; break; }
+      }
+      if (!sw) return null;
+      var cand = [{ stop: long ? sw.p - STOP_BUFFER_ATR * atr : sw.p + STOP_BUFFER_ATR * atr,
+                    label: long ? "below the last swing low" : "above the last swing high" }];
+      try {
+        var eg = engulfing(s);
+        if (eg && eg.dir === (long ? "BUY" : "SELL")) cand.push({ stop: long ? eg.low - 0.1 * atr : eg.high + 0.1 * atr,
+                    label: long ? "below the engulfing candle" : "above the engulfing candle" });
+      } catch (e) {}
+      try {
+        var pbg = pullbackStop(b, long, entry, atr);
+        if (pbg) cand.push({ stop: pbg.stop, label: pbg.label });
+      } catch (e) {}
+      var best = cand[0];
+      cand.forEach(function (c) { if (long ? c.stop < best.stop : c.stop > best.stop) best = c; });
+      if (!(long ? best.stop < entry : best.stop > entry)) return null;
+      var dist = Math.abs(entry - best.stop) / atr;
+      if (dist > STOP_MAX_ATR) return null;
+      return { stop: best.stop, label: best.label, swing: sw.p, dist: dist };
+    } catch (e) { return null; }
+  }
+  function livePlanFor(s, dir) {
+    var long = dir > 0, b = closedBars(s);
+    var atr = tgAtr(b, 14), px = livePx(s, b.length ? b[b.length - 1].c : null);
+    if (!(atr > 0) || !(px > 0)) return null;
+    var info = swingStop(s, long, px, atr);
+    if (!info) return null;
+    var risk = Math.abs(px - info.stop);
+    return { entry: px, stop: info.stop, target: long ? px + 1.5 * risk : px - 1.5 * risk, risk: risk, label: info.label };
+  }
+  window.swingStop = swingStop; window.livePlanFor = livePlanFor;
+  /* ===== v6_5 FORWARD SETUP (live). BUY: the stock is above its 200-day and 10-day averages, closed below its 10-day average
+     in the 4 days before today and is back above it today, and the driver index is rising (the market agrees).
+     SELL: the mirror: below its 200-day and 10-day averages, closed above its 10-day average in the 4 days before today and is
+     back below it today, and the driver index is rising (the market is against the sell). Stop and 1.5R target from the live plan. ===== */
+  var FWD_LOOKBACK = 5;
+  function fwdSignal(s) {
+    var cc = closedBars(s).map(function (b) { return b.c; });
+    if (cc.length < 200) return null;
+    var last = cc.length - 1, px = cc[last], s200 = smaOf(cc, 200), s10 = smaOf(cc, 10);
+    var dv = ctxDriverFor(s); if (!dv) return null;
+    var mr = window.marketRegimeOf ? window.marketRegimeOf(dv.idx) : null;
+    if (!mr || !mr.word) return null;
+    var word = mr.word, dir = 0, j, dipped;
+    if (px > s200 && px > s10) {
+      dipped = false;
+      for (j = last - FWD_LOOKBACK + 1; j < last; j++) { if (cc[j] < smaOf(cc.slice(0, j + 1), 10)) { dipped = true; break; } }
+      if (dipped && word === (dv.invert ? "falling" : "rising")) dir = 1;
+    } else if (px < s200 && px < s10) {
+      dipped = false;
+      for (j = last - FWD_LOOKBACK + 1; j < last; j++) { if (cc[j] > smaOf(cc.slice(0, j + 1), 10)) { dipped = true; break; } }
+      if (dipped && word === (dv.invert ? "falling" : "rising")) dir = -1;   /* the market rising is against a sell (inverted driver: falling) */
+    }
+    if (!dir) return null;
+    var plan = livePlanFor(s, dir);
+    if (!plan) return null;
+    return { dir: dir, plan: plan };
+  }
+  window.fwdSignal = fwdSignal;
+
   function pullbackStop(bars, long, entry, atr) {
     /* v510: the STOP sits beyond the LAST SWING (last confirmed swing low for a buy, swing high for a sell),
        with a buffer of a quarter of an ATR so ordinary noise does not take it out too soon. */
@@ -9948,6 +10048,7 @@ brainIndex();
   };
   /* daily bars for volume: the source's own volume when it has any (stocks), otherwise MetaTrader's tick volume (forex, metals) */
   function volBars(s) {
+    if (BT.on) return btBars(s);   /* backtest: volume on the replay bars */
     /* v396: forex pairs use the hourly volume of the matching CME currency future, when it has been read */
     if (/^[A-Z]{3}\/[A-Z]{3}$/.test(s || "") && W.volHour && W.volHour[s] && W.volHour[s].bars) return W.volHour[s].bars;
     /* v155: US shares use Yahoo's consolidated volume first (all exchanges). Alpaca's IEX volume is the fallback. */
@@ -10218,8 +10319,8 @@ brainIndex();
   var FX_CODES = /^(USD|EUR|GBP|JPY|CHF|CAD|AUD|NZD|ZAR|SEK|NOK|DKK|MXN|TRY|PLN|CZK|HUF|SGD|HKD|CNH|CNY|BRL|ILS|THB|INR|KRW|RUB|TWD|IDR|MYR|PHP|AED|SAR|CLP|COP|ARS|EGP|NGN|KES|RON|BGN|ISK)$/;
   function volRule(s) {
     /* v156: every instrument needs volume before a signal is sent: normal or above. Weak volume means no trade; below normal means wait. */
-    /* v397: normal or above volume applies to every instrument (forex uses hourly candles and the CME currency future volume). */
-    return true;
+    /* v6_2: volume is GUIDANCE ONLY. It never blocks or downgrades a signal. */
+    return false;
   }
   var VOL_TRADE_RULE = { weak: "WEAK", below: "BELOW NORMAL", normal: "NORMAL", above: "ABOVE NORMAL", strong: "STRONG" };
   var VOL_MSG_RULE = {
@@ -10258,8 +10359,8 @@ brainIndex();
   }
   /* v429: a STRONG BUY or STRONG SELL needs normal or above volume. No volume data, or weak or below-normal volume, shows the plain BUY or SELL. */
   function strongVolOk(s) {
-    var v = s ? volState(s) : null;
-    return !!(v && v.ok && (v.label === "strong" || v.label === "above" || v.label === "normal"));
+    /* v6_2: volume is guidance only, so it never stops a STRONG call */
+    return true;
   }
   window.strongVolOk = strongVolOk;
   /* the strong signal, as the volume tier allows it: strong from normal volume upwards (a weak price signal stays an opportunity) */
@@ -10355,8 +10456,8 @@ brainIndex();
     strong: "A strong trend. Trades that follow it have the odds on their side.",
     very: "A very strong trend. It can run further, but it is also stretched, so manage risk."
   };
-  function trendState(s) {
-    var bars = tgBars(s), N = 14;
+  function trendState(s, barsIn) {
+    var bars = barsIn || tgBars(s), N = 14;
     if (bars.length < N * 2 + 1) return { ok: false, n: bars.length };
     var tr = [], pdm = [], mdm = [];
     for (var i = 1; i < bars.length; i++) {
@@ -10491,20 +10592,9 @@ brainIndex();
       var long = lean === "BUY";
       var tmOk = tm.ok && tm.dir && (tm.dir === "BUY") === long;
       var entry = closeNow;   // entry is the last closed daily close: stop and target are measured from it
-      var sStruct = tmOk ? (long ? tm.stopLong : tm.stopShort) : null;
-      var sDist = sStruct != null ? Math.abs(entry - sStruct) / atr : null;
-      var useStruct = sDist != null && sDist >= 0.5 && sDist <= 4 && (long ? sStruct < entry : sStruct > entry);
-      var stop = useStruct ? sStruct : (long ? entry - 2 * atr : entry + 2 * atr), stopLbl0 = null;
-      /* v193: with a closed engulfing candle in the trade's direction, the stop goes just beyond that candle's low (buy) or high (sell), when that is a sane distance */
-      try {
-        var eg2 = engulfing(s);
-        if (eg2 && eg2.dir === (long ? "BUY" : "SELL")) {
-          var es = long ? eg2.low - 0.1 * atr : eg2.high + 0.1 * atr, ed = Math.abs(entry - es) / atr;
-          if (ed >= 0.3 && ed <= 4 && (long ? es < entry : es > entry)) { stop = es; useStruct = false; stopLbl0 = long ? "below the engulfing candle's low" : "above the engulfing candle's high"; }
-        }
-      } catch (e) {}
-      /* v445: the last pullback candle sets the stop whenever it can: under its low (buy) or over its high (sell) */
-      try { var pbg = pullbackStop(closedCl, long, entry, atr); if (pbg) { stop = pbg.stop; useStruct = false; stopLbl0 = pbg.label; } } catch (e) {}
+      /* v6_2 stop rule: behind the last swing candle, never a fixed distance and never inside the swing. */
+      var stopInfo = swingStop(s, long, entry, atr);
+      var stop = stopInfo ? stopInfo.stop : NaN, stopLbl0 = stopInfo ? stopInfo.label : null, useStruct = false;
       var risk = Math.abs(entry - stop);
       var RR = 1.5;   // one target only: 1.5 x the risk, measured from the entry or trigger
       var tgt = long ? entry + RR * risk : entry - RR * risk;
@@ -14627,6 +14717,402 @@ brainIndex();
     return '<span style="display:inline-block;margin-left:6px;padding:2px 8px;border:1px solid ' + col + ';color:' + col + ';border-radius:999px;font-size:.78em;font-weight:700;letter-spacing:.02em">' + txt + " · " + name + "</span>";
   };
 
+
+  /* v621: forex pairs and metals are TRADED on hourly candles (v348), so the app holds no daily candles for them. Rule 1 needs the higher timeframe
+     (daily and weekly), so it gets its own daily store, W.ctxDaily, filled from Yahoo's 2-year daily candles (open, high, low, close) and, for any currency
+     pair Yahoo does not answer, from the free ECB rates (closes). The hourly trade reading and every screen that uses it are untouched. Closed days only. */
+  W.ctxDaily = W.ctxDaily || {};
+  var CTX_DAILY = { at: 0, busy: false };
+  function ctxIsPair(s) { return /^[A-Z]{3}\/[A-Z]{3}$/.test(s || ""); }
+  function ctxBars(s) {
+    if (BT.on) return btBars(s);   /* backtest: forex and metals daily bars on the replay day */   /* the bars Rule 1 reads: forex and metals use their own daily store, everything else the closed daily candles */
+    if (ctxIsPair(s)) return W.ctxDaily[s] || [];
+    try { return closedBars(s); } catch (e) { return []; }
+  }
+  function ctxKeep(s, ascBars) {   /* ascending, today's still-forming day removed */
+    var now = Date.now();
+    var out = ascBars.filter(function (b) { return b && b.c > 0 && isFinite(b.t) && b.t + 864e5 <= now; });
+    if (out.length >= 60) { W.ctxDaily[s] = out; return true; }
+    return false;
+  }
+  function ctxDailyRefresh() {
+    if (CTX_DAILY.busy) return;
+    var pairs = []; try { pairs = allSymbolsList().filter(ctxIsPair); } catch (e) { pairs = []; }
+    if (!pairs.length) return;
+    CTX_DAILY.busy = true;
+    var parts = chunk(pairs, 10), got = 0;
+    var seq = parts.reduce(function (p, part) {
+      return p.then(function () {
+        var ys = part.map(yhSym);
+        return yhGet(ys, "2y", "1d").then(function (m) {
+          part.forEach(function (s) {
+            var ds = yhSeries(m && m[yhSym(s)]);   /* newest first */
+            if (ds.length && ctxKeep(s, ds.slice().reverse())) got++;
+          });
+        }).catch(function () {});
+      });
+    }, Promise.resolve());
+    seq.then(function () {   /* Alpha Vantage, when a key is saved, fills what Yahoo did not answer and the ECB does not cover (metals, other currencies); at most 5 a pass, it is rate limited */
+      if (!KEYS.av) return;
+      var need = pairs.filter(function (s) { return !W.ctxDaily[s] && !fxPairOk(s); }).slice(0, 5);
+      return need.reduce(function (p, s) {
+        return p.then(function () {
+          return avFxDaily(s, KEYS.av).then(function (d) { ctxKeep(s, d.slice().sort(function (a, b) { return a.t - b.t; })); }).catch(function () {});
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      var miss = pairs.filter(function (s) { return !W.ctxDaily[s] && fxPairOk(s); });
+      if (!miss.length) return;
+      return fxLoad().then(function () {
+        miss.forEach(function (s) { var d = fxPair(s); if (d.length) ctxKeep(s, d.slice().sort(function (a, b) { return a.t - b.t; })); });
+      }).catch(function (e) { try { (window.logErr || function () {})("forex daily history", e); } catch (x) {} });
+    }).then(function () { CTX_DAILY.busy = false; CTX_DAILY.at = Date.now(); }, function () { CTX_DAILY.busy = false; });
+  }
+  setTimeout(ctxDailyRefresh, 8000);
+  setInterval(function () {   /* daily candles change once a day: reload every 6 hours when every pair is filled, every 10 minutes while some are still missing */
+    var all = true; try { allSymbolsList().filter(ctxIsPair).forEach(function (s) { if (!W.ctxDaily[s]) all = false; }); } catch (e) {}
+    if (Date.now() - CTX_DAILY.at > (all ? 6 * 36e5 : 10 * 60e3)) ctxDailyRefresh();
+  }, 60e3);
+  /* ===== v619 RULE 1: CONTEXT. A BUY or SELL is sent only when the context agrees with it. Every check must pass; a check with no data fails.
+     1a TREND: daily swing structure (not broken), price/20-day/50-day alignment, and weekly swing structure all point the trade's way.
+     1b REGIME: ADX(14) at least 20 with its direction agreeing, and volatility normal (ATR(14) between 0.6x and 1.5x its own 50-bar average).
+     1c MARKET: the instrument's market driver agrees (SPY for US stocks, EWU for UK, FEZ for euro-zone stocks, the dollar UUP for forex and metals,
+        inverted where the dollar is the quote currency). Instruments with no clean driver skip 1c only. ===== */
+  var CTX = { ADX_MIN: 20, VOL_HI: 1.5, VOL_LO: 0.6, VOL_BASE: 50, ATR_N: 14, MIN_BARS: 65 };
+  var CTX_FIAT = /^(USD|EUR|GBP|JPY|CHF|AUD|NZD|CAD|ZAR|SEK|NOK|DKK|MXN|SGD|HKD|CNH|TRY|PLN|XAU|XAG|XPT|XPD)$/;
+  var CTX_EURO = /\.(PA|DE|MI|MC|AS|HE|BR|VI|LS)$/;
+  function ctxWeekly(bars) {   /* daily bars, oldest first, to weekly candles (weeks start on Monday, UTC) */
+    var out = [], key = null, w = null;
+    bars.forEach(function (b) {
+      var k = Math.floor((Math.floor(b.t / 864e5) + 3) / 7);
+      var hi = tgNum(b.h) && b.h > 0 ? b.h : b.c, lo = tgNum(b.l) && b.l > 0 ? b.l : b.c, op = tgNum(b.o) && b.o > 0 ? b.o : b.c;
+      if (k !== key) { if (w) out.push(w); key = k; w = { t: b.t, o: op, h: hi, l: lo, c: b.c }; }
+      else { if (hi > w.h) w.h = hi; if (lo < w.l) w.l = lo; w.c = b.c; }
+    });
+    if (w) out.push(w);
+    return out;
+  }
+  function ctxStruct(bars, px) {   /* same swing logic as the daily chart: HH+HL is up, LH+LL is down, anything else is mixed */
+    var pts = swingLabels(swingPoints(bars));
+    var H = pts.filter(function (p) { return p.type === "H"; }), L = pts.filter(function (p) { return p.type === "L"; });
+    if (H.length < 2 || L.length < 2) return { ok: false };
+    var lh = H[H.length - 1], ll = L[L.length - 1];
+    var up = lh.label === "HH" && ll.label === "HL", down = lh.label === "LH" && ll.label === "LL";
+    return { ok: true, trend: up ? "up" : down ? "down" : "mixed", broken: (up && px < ll.p) || (down && px > lh.p) };
+  }
+  function ctxVol(bars) {   /* today's ATR(14) against that instrument's own average ATR(14) over the last 50 bars */
+    var n = bars.length, N = CTX.ATR_N, B = CTX.VOL_BASE;
+    if (n < N + B + 1) return null;
+    var tr = [0];
+    for (var i = 1; i < n; i++) {
+      var b = bars[i], pc = bars[i - 1].c;
+      var hi = tgNum(b.h) && b.h > 0 ? b.h : b.c, lo = tgNum(b.l) && b.l > 0 ? b.l : b.c;
+      tr.push(Math.max(hi - lo, Math.abs(hi - pc), Math.abs(lo - pc)));
+    }
+    var atr = [];
+    for (var j = N; j < n; j++) { var t = 0; for (var k = j - N + 1; k <= j; k++) t += tr[k]; atr.push(t / N); }
+    var tail = atr.slice(-B), base = tail.reduce(function (a, c) { return a + c; }, 0) / tail.length;
+    return base > 0 ? atr[atr.length - 1] / base : null;
+  }
+  function ctxDriverFor(s) {   /* { idx, invert } or null when the instrument has no clean market driver */
+    s = String(s || "");
+    if (/^[A-Z]{3}\/[A-Z]{3}$/.test(s)) {
+      var a = s.slice(0, 3), b = s.slice(4);
+      if (!CTX_FIAT.test(a) || !CTX_FIAT.test(b)) return null;   /* crypto and anything that is not a currency or a metal has no clean dollar driver */
+      if (b === "USD") return { idx: "UUP", invert: true };    /* EUR/USD, GBP/USD, XAU/USD: a stronger dollar pushes the pair down */
+      if (a === "USD") return { idx: "UUP", invert: false };   /* USD/JPY, USD/CHF: moves with the dollar */
+      return null;                                             /* crosses such as EUR/GBP have no single driver */
+    }
+    if (/^(GC|SI|PA|PL|HG)=F$/.test(s)) return { idx: "UUP", invert: true };   /* gold, silver, palladium, platinum, copper futures, priced in dollars */
+    if (usStock(s)) return { idx: "SPY", invert: false };
+    if (/\.L$/.test(s)) return { idx: "EWU", invert: false };
+    if (CTX_EURO.test(s)) return { idx: "FEZ", invert: false };
+    return null;
+  }
+  window.CTX_PROXIES = ["SPY", "EWU", "FEZ", "UUP"];
+  function ctxRule1(s, dir) {   /* dir: 1 buy, -1 sell. Returns { ok, fail: [reasons], rows: [{id, ok, text}] } */
+    var rows = [], W_ = dir > 0 ? "up" : "down", word = dir > 0 ? "BUY" : "SELL";
+    function add(id, ok, text) { rows.push({ id: id, ok: !!ok, text: text }); }
+    var bars = ctxBars(s);
+    var px = livePx(s, bars.length ? bars[bars.length - 1].c : null);
+    /* 1a daily structure (forex and metals: from their own daily candles; everything else: the app's own daily reading) */
+    var tm = null;
+    if (ctxIsPair(s)) { var dsx = bars.length >= 30 && px != null ? ctxStruct(bars.slice(-160), px) : { ok: false }; tm = dsx.ok ? { ok: true, trend: dsx.trend, broken: dsx.broken } : null; }
+    else { try { tm = timingRead(s); } catch (e) { tm = null; } }
+    if (!tm || !tm.ok) add("1a daily structure", false, "not enough daily history to read the swings");
+    else add("1a daily structure", tm.trend === W_ && !tm.broken, "daily structure is " + tm.trend + (tm.broken ? " and broken" : "") + ", the " + word + " needs " + W_ + " and not broken");
+    /* 1a averages */
+    var cl = bars.map(function (b) { return b.c; }).filter(saNum);
+    if (cl.length < 50 || px == null) add("1a averages", false, "needs 50 daily closes for the 20 and 50-day averages");
+    else {
+      var s20 = smaOf(cl, 20), s50 = smaOf(cl, 50);
+      var al = (px > s20 && s20 > s50) ? "up" : (px < s20 && s20 < s50) ? "down" : "mixed";
+      add("1a averages", al === W_, "averages are " + al + " (price vs 20-day vs 50-day), the " + word + " needs " + W_);
+    }
+    /* 1a weekly structure */
+    var wk = ctxWeekly(bars), ws = wk.length >= 12 && px != null ? ctxStruct(wk, px) : { ok: false };
+    if (!ws.ok) add("1a weekly structure", false, "not enough weekly history to read the swings");
+    else add("1a weekly structure", ws.trend === W_ && !ws.broken, "weekly structure is " + ws.trend + (ws.broken ? " and broken" : "") + ", the " + word + " needs " + W_ + " and not broken");
+    /* 1b trend strength */
+    var ts = null; try { ts = trendState(s, bars); } catch (e) { ts = null; }
+    if (!ts || !ts.ok) add("1b trend strength", false, "not enough history for ADX");
+    else add("1b trend strength", ts.adx >= CTX.ADX_MIN && ts.dir === dir, "ADX " + ts.adx.toFixed(0) + (ts.dir === dir ? " pointing the trade's way" : " not pointing the trade's way") + ", needs at least " + CTX.ADX_MIN);
+    /* 1b volatility */
+    var vr = ctxVol(bars);
+    if (vr == null) add("1b volatility", false, "not enough history to compare volatility with its own average");
+    else add("1b volatility", vr >= CTX.VOL_LO && vr <= CTX.VOL_HI, "volatility is " + vr.toFixed(2) + "x its 50-bar average, needs " + CTX.VOL_LO + "x to " + CTX.VOL_HI + "x");
+    /* 1c market driver */
+    var dv = ctxDriverFor(s);
+    if (dv) {
+      var rg = window.marketRegimeOf(dv.idx), need = ((dir > 0) !== dv.invert) ? "rising" : "falling";
+      add("1c market", BT.on || rg.word === need, dv.idx + " is " + (rg.word === "nodata" ? "missing" : rg.word) + (dv.invert ? " (inverted)" : "") + ", the " + word + " needs " + need);
+    } else add("1c market", true, "no clean market driver for this instrument, so this check is skipped");
+    var fail = rows.filter(function (r) { return !r.ok; }).map(function (r) { return r.id + ": " + r.text; });
+    return { ok: !fail.length, fail: fail, rows: rows };
+  }
+  window.ctxRule1 = ctxRule1;
+  /* RULE 2a (Location): not pressing into a level. A BUY is held when price is below the last swing high it has not broken
+     and within 1 ATR of it. A SELL mirrors this with the last swing low. A level already closed through does not block.
+     Fails closed when the history, swing points or ATR cannot be read. */
+  var LOC_NEAR_ATR = 1;
+  function locationRule2(s, dir) {
+    var rows = [];
+    function add(id, ok, text) { rows.push({ id: id, ok: !!ok, text: text }); }
+    try {
+      var bars = closedBars(s), n = bars.length;
+      var atr = n > 15 ? tgAtr(bars, 14) : null;
+      var px = livePx(s, n ? bars[n - 1].c : null);
+      if (!(atr > 0) || !(px > 0) || n < 25) {
+        add("2a location", false, "not enough daily history to read the levels");
+      } else {
+        var off = Math.max(0, n - 160), pts = swingLabels(swingPoints(bars.slice(off)));
+        var highs = pts.filter(function (p) { return p.type === "H"; });
+        var lows = pts.filter(function (p) { return p.type === "L"; });
+        if (dir > 0 && !highs.length) {
+          add("2a location", false, "not enough swing highs to read resistance");
+        } else if (dir < 0 && !lows.length) {
+          add("2a location", false, "not enough swing lows to read support");
+        } else if (dir > 0) {
+          var res = highs[highs.length - 1].p;
+          var nearR = px < res && (res - px) / atr <= LOC_NEAR_ATR;
+          add("2a location", !nearR, nearR
+            ? "price is " + ((res - px) / atr).toFixed(1) + " ATRs below resistance at " + fmtPrice(res) + " and has not broken it"
+            : "not pressing into resistance (last swing high " + fmtPrice(res) + ")");
+        } else {
+          var sup = lows[lows.length - 1].p;
+          var nearS = px > sup && (px - sup) / atr <= LOC_NEAR_ATR;
+          add("2a location", !nearS, nearS
+            ? "price is " + ((px - sup) / atr).toFixed(1) + " ATRs above support at " + fmtPrice(sup) + " and has not broken it"
+            : "not pressing into support (last swing low " + fmtPrice(sup) + ")");
+        }
+      }
+    } catch (e) { add("2a location", false, "the levels could not be read"); }
+    var fail = rows.filter(function (r) { return !r.ok; }).map(function (r) { return r.id + ": " + r.text; });
+    return { ok: !fail.length, fail: fail, rows: rows };
+  }
+  window.locationRule2 = locationRule2;
+  /* ===== v6_2: Groups 3 to 6 =====
+     Rule 3 Trigger: a BUY needs a close above the last swing high within the last 3 closed days, or a bullish engulfing candle
+     (a SELL mirrors this). Momentum is already one of the five technical checks, so it is not repeated here.
+     Rule 4 Timing: no send while the market is closed, and none in the first 30 minutes after it opens.
+     Rule 5 Risk: reward-to-risk of the plan at least 1.5 to 1; no second trade in the same symbol; at most 2 open trades in the same market group.
+     Rule 6 Evidence: shows the closed-trade record. It gates nothing. */
+  var TRIG_LOOKBACK = 3, RR_MIN = 1.5, OPEN_BLACKOUT_MS = 30 * 60e3, MAX_SAME_GROUP = 2, EVIDENCE_MIN = 30;
+  var T4_STATE = {};
+  function lastSwingsOf(s) {
+    var bars = closedBars(s), n = bars.length;
+    if (n < 25) return null;
+    var off = Math.max(0, n - 160), pts = swingLabels(swingPoints(bars.slice(off)));
+    var highs = pts.filter(function (p) { return p.type === "H"; }), lows = pts.filter(function (p) { return p.type === "L"; });
+    return { bars: bars, hi: highs.length ? highs[highs.length - 1].p : null, lo: lows.length ? lows[lows.length - 1].p : null };
+  }
+  /* Factor 2: previous day, week and month high and low, from the closed daily bars. Each level is {name, p, kind} with kind "high" or "low". */
+  function periodHL(b, keyFn, key) {
+    var hi = -Infinity, lo = Infinity, any = false;
+    b.forEach(function (x) {
+      if (keyFn(x) !== key) return;
+      any = true;
+      hi = Math.max(hi, x.h != null ? x.h : x.c);
+      lo = Math.min(lo, x.l != null ? x.l : x.c);
+    });
+    return any ? { hi: hi, lo: lo } : null;
+  }
+  function prevLevels(s) {
+    var b = closedBars(s), n = b.length, out = [], now = Date.now();
+    if (n < 2) return out;
+    function add(name, hl) { if (!hl) return; out.push({ name: name + " high", p: hl.hi, kind: "high" }); out.push({ name: name + " low", p: hl.lo, kind: "low" }); }
+    if (n >= 3) add("previous day", { hi: b[n - 2].h != null ? b[n - 2].h : b[n - 2].c, lo: b[n - 2].l != null ? b[n - 2].l : b[n - 2].c });   /* the day before the signal candle, so the candle never touches its own level */
+    var bp = b.slice(0, n - 1);   /* week and month levels come from the candles before the signal candle, so it never touches its own level */
+    var wk = Math.floor((Math.floor(now / 864e5) + 3) / 7);
+    add("previous week", periodHL(bp, function (x) { return Math.floor((Math.floor(x.t / 864e5) + 3) / 7); }, wk - 1));
+    var d = new Date(now), mk = d.getUTCFullYear() * 12 + d.getUTCMonth();
+    add("previous month", periodHL(bp, function (x) { var dd = new Date(x.t); return dd.getUTCFullYear() * 12 + dd.getUTCMonth(); }, mk - 1));
+    return out;
+  }
+  /* Rule 3 trigger: a close beyond the last swing level in the last 3 closed days, OR an engulfing candle in the direction,
+     OR a rejection wick (lower wick at least 2x the body, closing in the upper half, touching a low level; mirrored for SELL). */
+  function triggerRule3(s, dir) {
+    var rows = [];
+    function add(id, ok, text) { rows.push({ id: id, ok: !!ok, text: text }); }
+    try {
+      var sw = lastSwingsOf(s);
+      var lvl = sw ? (dir > 0 ? sw.hi : sw.lo) : null;
+      var recent = sw ? sw.bars.slice(-TRIG_LOOKBACK) : [];
+      var brk = lvl != null && recent.some(function (b) { return dir > 0 ? b.c > lvl : b.c < lvl; });
+      var eg = null; try { eg = engulfing(s); } catch (e) { eg = null; }
+      var egOk = !!eg && eg.dir === (dir > 0 ? "BUY" : "SELL");
+      var wickOk = false, wickAt = null;
+      if (sw && sw.bars.length) {
+        var lb = sw.bars[sw.bars.length - 1], atr = tgAtr(sw.bars, 14) || 0;
+        var o = lb.o != null ? lb.o : lb.c, h = lb.h != null ? lb.h : lb.c, l = lb.l != null ? lb.l : lb.c, c = lb.c;
+        var body = Math.abs(c - o), mid = (h + l) / 2;
+        var lows = prevLevels(s).filter(function (L) { return L.kind === "low"; }).concat(sw.lo != null ? [{ name: "swing low", p: sw.lo, kind: "low" }] : []);
+        var highs = prevLevels(s).filter(function (L) { return L.kind === "high"; }).concat(sw.hi != null ? [{ name: "swing high", p: sw.hi, kind: "high" }] : []);
+        if (dir > 0) {
+          var wl = Math.min(o, c) - l;
+          var touchL = lows.filter(function (L) { return Math.abs(l - L.p) <= 0.5 * atr; });
+          wickOk = atr > 0 && wl >= 2 * body && c > mid && touchL.length > 0; wickAt = touchL[0];
+        } else {
+          var wu = h - Math.max(o, c);
+          var touchH = highs.filter(function (L) { return Math.abs(h - L.p) <= 0.5 * atr; });
+          wickOk = atr > 0 && wu >= 2 * body && c < mid && touchH.length > 0; wickAt = touchH[0];
+        }
+      }
+      var ok = brk || egOk || wickOk;
+      add("3 trigger", ok, ok
+        ? (brk ? "a close " + (dir > 0 ? "above" : "below") + " " + fmtPrice(lvl) + " in the last " + TRIG_LOOKBACK + " days"
+              : egOk ? "a " + (dir > 0 ? "bullish" : "bearish") + " engulfing candle"
+              : "a rejection wick at " + (wickAt ? wickAt.name + " " + fmtPrice(wickAt.p) : "a level"))
+        : "no trigger yet: no close beyond the level in the last " + TRIG_LOOKBACK + " days, no engulfing candle, and no rejection wick at a level");
+    } catch (e) { add("3 trigger", false, "the trigger could not be read"); }
+    return rows;
+  }
+  /* Factor 2 (no wall): a BUY is held when a key level (swing, previous day, week or month high) sits within 1 ATR above price, unbroken.
+     A SELL mirrors this with lows below price. Levels already broken are behind price and do not count. */
+  function wallRule2b(s, dir) {
+    var rows = [];
+    function add(id, ok, text) { rows.push({ id: id, ok: !!ok, text: text }); }
+    try {
+      var sw = lastSwingsOf(s);
+      if (!sw) { add("2b no wall", false, "not enough history to read the key levels"); return rows; }
+      var b = sw.bars, atr = tgAtr(b, 14), px = livePx(s, b[b.length - 1].c);
+      if (!(atr > 0) || !(px > 0)) { add("2b no wall", false, "the average range or price could not be read"); return rows; }
+      var lv = prevLevels(s).concat([{ name: "swing high", p: sw.hi, kind: "high" }, { name: "swing low", p: sw.lo, kind: "low" }]);
+      var wall = lv.filter(function (L) {
+        if (L.p == null || !isFinite(L.p)) return false;
+        return dir > 0 ? (L.kind === "high" && L.p > px && (L.p - px) / atr <= 1) : (L.kind === "low" && L.p < px && (px - L.p) / atr <= 1);
+      });
+      add("2b no wall", wall.length === 0, wall.length === 0
+        ? "no key level within 1 ATR ahead of the entry"
+        : "buying into " + wall[0].name + " at " + fmtPrice(wall[0].p) + ", within 1 ATR");
+    } catch (e) { add("2b no wall", false, "the key levels could not be read"); }
+    return rows;
+  }
+  /* Factor 3: momentum strengthening: RSI(14) on the right side of 50 and rising (falling for SELL), and the 20-day average sloping the same way over 5 days. */
+  function momentum3(s, dir) {
+    var rows = [];
+    function add(id, ok, text) { rows.push({ id: id, ok: !!ok, text: text }); }
+    try {
+      var c = closedBars(s).map(function (b) { return b.c; }), n = c.length;
+      if (n < 35) { add("3 momentum", false, "not enough history for RSI and the average slope"); return rows; }
+      var rNow = rsiOf(c, 14), rPrev = rsiOf(c.slice(0, n - 3), 14);
+      var mNow = smaOf(c, 20), mPrev = smaOf(c.slice(0, n - 5), 20);
+      var ok = dir > 0 ? (rNow > 50 && rNow >= rPrev && mNow > mPrev) : (rNow < 50 && rNow <= rPrev && mNow < mPrev);   /* not falling: RSI can sit at 100 or 0 in a strong run */
+      add("3 momentum", ok, "RSI " + rNow.toFixed(0) + " (was " + rPrev.toFixed(0) + "), 20-day average " + (mNow > mPrev ? "rising" : "falling") + (ok ? ", agrees" : ", does not agree with the " + (dir > 0 ? "BUY" : "SELL")));
+    } catch (e) { add("3 momentum", false, "momentum could not be read"); }
+    return rows;
+  }
+  /* Factor 5: normal or above-normal volume behind the move, on every instrument. Missing volume blocks. */
+  function volume5(s) {
+    var rows = [];
+    try {
+      var v = volState(s);
+      var good = !!v && v.ok && (v.label === "normal" || v.label === "above" || v.label === "strong");
+      rows.push({ id: "5d volume", ok: good, text: !v || !v.ok ? "volume data is missing" : "volume is " + v.label + (good ? "" : ", below normal") });
+    } catch (e) { rows.push({ id: "5d volume", ok: false, text: "volume could not be read" }); }
+    return rows;
+  }
+  /* Factor 7 (news part): recent headlines must not point against the trade. Fundamentals and releases are not part of this check yet. */
+  function news7(s, dir) {
+    var rows = [];
+    try {
+      var sc = newsDirFor(s), against = sc === -dir;
+      rows.push({ id: "7 news", ok: !against, text: against ? "recent news points against the " + (dir > 0 ? "BUY" : "SELL") : "recent news does not point against the trade" });
+    } catch (e) { rows.push({ id: "7 news", ok: false, text: "news could not be read" }); }
+    return rows;
+  }
+  function timingRule4(s) {
+    var rows = [];
+    function add(id, ok, text) { rows.push({ id: id, ok: !!ok, text: text }); }
+    try {
+      var closed = !!marketClosedFor(s), now = Date.now();
+      var st = T4_STATE[s] || { closed: null, openedAt: 0 };
+      if (st.closed === true && closed === false) st.openedAt = now;   /* seen closed, now open: the open time is recorded */
+      st.closed = closed; T4_STATE[s] = st;
+      if (closed) add("4 timing", false, "the market is closed");
+      else if (st.openedAt && now - st.openedAt < OPEN_BLACKOUT_MS) add("4 timing", false, "the market opened less than 30 minutes ago");
+      else add("4 timing", true, "the market is open");
+    } catch (e) { add("4 timing", false, "the market status could not be read"); }
+    return rows;
+  }
+  function riskRule5(s, dir) {
+    var rows = [];
+    function add(id, ok, text) { rows.push({ id: id, ok: !!ok, text: text }); }
+    try {
+      var plan = livePlanFor(s, dir);
+      if (!plan) { add("5a reward-to-risk", false, "no trade plan to measure"); }
+      else {
+        var risk = Math.abs(plan.entry - plan.stop), reward = (plan.target - plan.entry) * dir;
+        var rr = risk > 0 ? reward / risk : 0;
+        add("5a reward-to-risk", rr >= RR_MIN - 1e-9, "reward-to-risk is " + rr.toFixed(1) + ":1, minimum " + RR_MIN.toFixed(1) + ":1");
+      }
+      var tk = BT.on ? { trades: BT.open } : ((typeof tkLoad === "function") ? tkLoad() : null);
+      if (!tk || !Array.isArray(tk.trades)) { add("5b open trades", false, "the open trades could not be read"); }
+      else {
+        var open = tk.trades.filter(function (t) { return t.status === "planned" || t.status === "open"; });
+        var dup = open.some(function (t) { return t.s === s; });
+        add("5b no repeat", !dup, dup ? "a trade in " + s + " is already open" : "no trade in " + s + " is open");
+        var grp = groupOf(s);
+        var same = open.filter(function (t) { return t.s !== s && groupOf(t.s) === grp; }).length;
+        add("5c group limit", same < MAX_SAME_GROUP, same < MAX_SAME_GROUP
+          ? same + " other open trade(s) in this market group, limit " + MAX_SAME_GROUP
+          : same + " open trades already in this market group, limit " + MAX_SAME_GROUP);
+      }
+    } catch (e) { add("5 risk", false, "the risk could not be read"); }
+    return rows;
+  }
+  /* one gate for Rules 3 to 5. Rules 1 and 2a keep their own gates. */
+  /* v6_4: the 200-day trend. A BUY needs the last close above its 200-day average. Not enough history blocks the BUY. */
+  var TREND_DAYS = 200;
+  function trend200Rule(s, dir) {
+    if (dir < 0) return [];   /* SELL calls are off */
+    var rows = [];
+    try {
+      var c = closedBars(s).map(function (b) { return b.c; });
+      if (c.length < TREND_DAYS) { rows.push({ id: "1d 200-day trend", ok: false, text: "not enough history for the 200-day average" }); return rows; }
+      var ma = smaOf(c, TREND_DAYS), last = c[c.length - 1];
+      var ok = last > ma;
+      rows.push({ id: "1d 200-day trend", ok: ok, text: ok ? "price is above its 200-day average" : "price is below its 200-day average" });
+    } catch (e) { rows.push({ id: "1d 200-day trend", ok: false, text: "the 200-day average could not be read" }); }
+    return rows;
+  }
+  window.trend200Rule = trend200Rule;
+  function rulesGate(s, dir) {
+    var rows = [].concat(trend200Rule(s, dir), triggerRule3(s, dir), wallRule2b(s, dir), momentum3(s, dir), timingRule4(s), riskRule5(s, dir), news7(s, dir));
+    var fail = rows.filter(function (r) { return !r.ok; }).map(function (r) { return r.id + ": " + r.text; });
+    /* volume is guidance: reported, never a reason to block */
+    return { ok: !fail.length, fail: fail, rows: rows, guidance: volume5(s) };
+  }
+  /* Rule 6: the evidence. Shown, never gating. */
+  function evidenceSummary() {
+    var closed = SAL.items.filter(function (x) { return x.state === "win" || x.state === "loss"; });
+    var wins = closed.filter(function (x) { return x.state === "win"; }).length;
+    if (closed.length < EVIDENCE_MIN) return { n: closed.length, ready: false, text: closed.length + " of " + EVIDENCE_MIN + " closed trades needed before the win rate is shown" };
+    return { n: closed.length, ready: true, winRate: wins / closed.length, text: closed.length + " closed trades, win rate " + Math.round(100 * wins / closed.length) + "%" };
+  }
+  window.evidenceSummary = evidenceSummary;
+  window.rulesGate = rulesGate;
+
   function saAnalyze(s) {
     var q = W.quotes[s] || {}, f = null;
     try { f = perf(s); } catch (e) { f = null; }
@@ -15073,8 +15559,83 @@ brainIndex();
     /* plain BUY or SELL from Smart Analysis is sent and saved as well (no engulfing needed for a plain call) */
     /* ALL RULES MUST ALIGN: only a confirmed trade is sent. Partial or mixed calls (plain, STRONG without the full gate, or reversals alone) are not sent. */
     /* v605: the send label comes only from the confirmed label, which now requires the entry check to pass */
-    res.sendLabel = (res.confirmed && res.confirmedLabel && /^CONFIRMED TRADE NOW (BUY|SELL)$/.test(res.confirmedLabel)) ? res.confirmedLabel : null;
-    if (res.sendLabel && window.marketBlocks(s, /SELL/.test(res.sendLabel) ? -1 : 1)) res.sendLabel = null;   /* market direction rule: nothing is sent against the market */
+    /* SELL-ONLY: a SELL that Smart Analysis reflects is sent at once (plain, STRONG or CONFIRMED TRADE NOW). Buys are never sent. */
+    var confirmedSend = !!(res.confirmed && res.confirmedLabel && /^CONFIRMED TRADE NOW (BUY|SELL)$/.test(res.confirmedLabel));
+    /* CONFIRMED REVERSAL BUY: STRONG BUY, plus a confirmed reversal up (performance, market, engulfing), plus normal-or-better volume */
+    /* the news must confirm the trigger: the app's overall news score for this instrument must be positive */
+    var newsOkRev = false; try { newsOkRev = !!res.factors && !!res.factors.news && res.factors.news.score > 0; } catch (e) { newsOkRev = false; }
+    res.revNewsOk = newsOkRev;
+    /* CONFIRMED REVERSAL SELL: the same rules, mirrored. The instrument's overall news score must be negative. */
+    var newsOkRevSell = false; try { newsOkRevSell = !!res.factors && !!res.factors.news && res.factors.news.score < 0; } catch (e) { newsOkRevSell = false; }
+    res.revNewsOkSell = newsOkRevSell;
+    var confRevBuy = revD > 0 && !!res.reversalConfirmed && revEngD && !!res.reversalStrong && newsOkRev && /^STRONG BUY$/.test(sig);
+    var confRevSell = revD < 0 && !!res.reversalConfirmed && revEngD && !!res.reversalStrong && newsOkRevSell && /^STRONG SELL$/.test(sig);
+    res.sendLabel = confirmedSend ? res.confirmedLabel
+      : confRevBuy ? "CONFIRMED REVERSAL BUY"
+      : confRevSell ? "CONFIRMED REVERSAL SELL"
+      : (/SELL/.test(sig) && !/BUY/.test(sig)) ? (/^STRONG SELL$/.test(sig) ? "STRONG SELL" : null)   /* v617: a plain SELL is no longer sent */
+      : null;   /* plain or STRONG BUY is never sent; a BUY goes out only as CONFIRMED TRADE NOW BUY */
+    /* v619 RULE 1 (Context): the one gate. A send label that fails Context is removed here, so every path that sends (alert, calendar, Telegram, track record, finder) is blocked at once. */
+    res.context = null; res.ctxBlocked = null;
+    if (res.sendLabel) {
+      try {
+        var cxd = /BUY/.test(res.sendLabel) ? 1 : -1, cx = ctxRule1(s, cxd);
+        res.context = cx;
+        if (!cx.ok) {
+          res.ctxBlocked = res.sendLabel; res.sendLabel = null;
+          res.confirmed = false; res.confirmedLabel = null; res.reversalLabel = null;
+          res.notes.push("Rule 1 Context is not met, so no trade is sent: " + cx.fail.join("; ") + ".");
+        }
+      } catch (ex) { res.ctxBlocked = res.sendLabel; res.sendLabel = null; res.confirmed = false; res.confirmedLabel = null; res.reversalLabel = null; res.notes.push("Rule 1 Context could not be read, so no trade is sent."); }
+    }
+    /* v6_1 RULE 2a (Location): the second gate, after Rule 1. A send label that presses into a level is removed here,
+       so every path that sends is blocked at once, the same way Rule 1 blocks it. */
+    res.location = null; res.locBlocked = null;
+    if (res.sendLabel) {
+      try {
+        var lcd = /BUY/.test(res.sendLabel) ? 1 : -1, lc = locationRule2(s, lcd);
+        res.location = lc;
+        if (!lc.ok) {
+          res.locBlocked = res.sendLabel; res.sendLabel = null;
+          res.confirmed = false; res.confirmedLabel = null; res.reversalLabel = null;
+          res.notes.push("Rule 2a Location is not met, so no trade is sent: " + lc.fail.join("; ") + ".");
+        }
+      } catch (ex) {
+        res.locBlocked = res.sendLabel; res.sendLabel = null;
+        res.confirmed = false; res.confirmedLabel = null; res.reversalLabel = null;
+        res.notes.push("Rule 2a Location could not be read, so no trade is sent.");
+      }
+    }
+    /* v6_2 RULES 3 to 5 (trigger, timing, risk): one more gate after Rules 1 and 2a. A failed check removes the send label. */
+    res.rules = null; res.rulesBlocked = null;
+    if (res.sendLabel) {
+      try {
+        var rgd = /BUY/.test(res.sendLabel) ? 1 : -1, rg = rulesGate(s, rgd);
+        res.rules = rg;
+        if (!rg.ok) {
+          res.rulesBlocked = res.sendLabel; res.sendLabel = null;
+          res.confirmed = false; res.confirmedLabel = null; res.reversalLabel = null;
+          res.notes.push("Rules 3 to 5 are not met, so no trade is sent: " + rg.fail.join("; ") + ".");
+        }
+      } catch (ex) {
+        res.rulesBlocked = res.sendLabel; res.sendLabel = null;
+        res.confirmed = false; res.confirmedLabel = null; res.reversalLabel = null;
+        res.notes.push("Rules 3 to 5 could not be read, so no trade is sent.");
+      }
+    }
+    /* v6_5 FORWARD SETUP: the only live send. Older gates are not used for sending. */
+    var fwd = null; try { fwd = fwdSignal(s); } catch (e) { fwd = null; }
+    res.fwd = fwd; res.ctxBlocked = null; res.locBlocked = null; res.rulesBlocked = null;
+    if (fwd) {
+      res.sendLabel = fwd.dir > 0 ? "CONFIRMED TRADE NOW BUY" : "CONFIRMED TRADE NOW SELL";
+      res.confirmed = true; res.confirmedLabel = res.sendLabel; res.reversalLabel = null;
+      res.forecast = res.forecast || {};
+      res.forecast.plan = { entry: fwd.plan.entry, stop: fwd.plan.stop, t1: fwd.plan.target, t2: fwd.plan.target };
+      res.forecast.atr = tgAtr(closedBars(s), 14);
+      res.live = res.live || { price: fwd.plan.entry };
+    } else {
+      res.sendLabel = null; res.confirmed = false; res.confirmedLabel = null; res.reversalLabel = null;
+    }
     res.sendKind = res.sendLabel ? "c" : null;
     /* forecast: the lean, the expected range from the average true range, and live levels (always, so it works live) */
     var fcDir = /BUY/.test(sig) ? 1 : /SELL/.test(sig) ? -1 : 0, fcEntry = closes.length ? closes[closes.length - 1] : res.price, pbs = null;
@@ -15093,7 +15654,7 @@ brainIndex();
   var SAL_KEY = "stark_sa_log_v1", SAL_MAX = 400, SAL_EXPIRE = 21 * 864e5;
   /* v381: the track record keeps only CONFIRMED TRADE NOW calls. Older entries (plain, STRONG or CONFIRMED BUY/SELL from earlier rules)
      are moved to a backup key first, so nothing is lost, and then removed from the track record. */
-  function salKeep(x) { return /^((CONFIRMED TRADE NOW|REVERSAL|STRONG) )?(BUY|SELL)$/.test(String(x && x.sig || "")) && !(x && x.noteNotConfirmed); }   /* v607: rows whose note is not Confirmed are removed */
+  function salKeep(x) { return /^((CONFIRMED TRADE NOW|CONFIRMED REVERSAL|REVERSAL|STRONG) )?SELL$|^CONFIRMED (TRADE NOW|REVERSAL) BUY$/.test(String(x && x.sig || "")) && !(x && x.noteNotConfirmed); }   /* buys: confirmed only */   /* v607: rows whose note is not Confirmed are removed */
   function salLoad() {
     try {
       var o = JSON.parse(localStorage.getItem(SAL_KEY));
@@ -15110,9 +15671,32 @@ brainIndex();
     return { v: 1, items: [] };
   }
   var SAL = salLoad();
+  /* v6_2 one-time reset: the track record starts clean under the current rules. The old calls are kept in a backup key first. */
+  function btArchiveOnce() {
+    var flag = "stark_sa_reset_v6_2";
+    try {
+      if (localStorage.getItem(flag)) return;
+      if (SAL.items && SAL.items.length) {
+        localStorage.setItem(SAL_KEY + "_archive_v6_2", JSON.stringify({ v: 1, at: Date.now(), items: SAL.items }));
+        SAL.items = [];
+        localStorage.setItem(SAL_KEY, JSON.stringify(SAL));
+      }
+      localStorage.setItem(flag, String(Date.now()));
+    } catch (e) { /* storage unavailable: leave the record as it is */ }
+  }
+  btArchiveOnce();
   function salSave() {
     if (SAL.items.length > SAL_MAX) { var keepOpen = SAL.items.filter(function (x) { return x.state === "open"; }), done = SAL.items.filter(function (x) { return x.state !== "open"; }).sort(function (a, b) { return b.at - a.at; }).slice(0, SAL_MAX - keepOpen.length); SAL.items = keepOpen.concat(done).sort(function (a, b) { return b.at - a.at; }); }
     try { localStorage.setItem(SAL_KEY, JSON.stringify(SAL)); } catch (e) {}
+  }
+  /* the track record reading as bullet points: one point per sentence, then headlines, levels and why */
+  function saReadingBullets(x) {
+    var items = [];
+    String(x.say || "").split(/(?<=\.)\s+(?=[A-Z(])/).forEach(function (t) { if (t.trim()) items.push(t.trim()); });
+    (x.news || []).forEach(function (h) { items.push("Headline then: " + h); });
+    items.push("Entry " + saFmt(x.px) + ", stop " + saFmt(x.stop) + ", target " + saFmt(x.t1) + (x.exit != null ? ", exit " + saFmt(x.exit) : ""));
+    if (x.why) items.push("Why: " + x.why);
+    return '<ul class="sa-bullets" style="margin:6px 0 0 18px;padding:0;line-height:1.5">' + items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join("") + "</ul>";
   }
   function saSay(r) {     // what the page said, in plain words, saved with the call
     var f = r.factors, g = function (k) { return f[k] ? (f[k].score > 0 ? "+" : "") + f[k].score : "n/a"; };
@@ -15127,8 +15711,8 @@ brainIndex();
   /* v609 MANUAL TRACK RECORD: you enter a call for any instrument; it is saved straight to the track record, marked MANUAL. */
   function manualTrackAdd(sym) {
     var q = W.quotes[sym] || {}, px = q.price;
-    var side = (prompt("Side for " + nameOf(sym) + ": type BUY or SELL", "BUY") || "").trim().toUpperCase();
-    if (side !== "BUY" && side !== "SELL") { alert("Enter BUY or SELL."); return; }
+    var side = (prompt("Side for " + nameOf(sym) + ": type SELL", "SELL") || "").trim().toUpperCase();
+    if (side !== "SELL") { alert("Only SELL calls are tracked. Buys are switched off."); return; }
     var entry = parseFloat(prompt("Entry price", px != null ? String(px) : "") || "");
     var stop = parseFloat(prompt("Stop price", "") || "");
     var target = parseFloat(prompt("Target price", "") || "");
@@ -15148,7 +15732,8 @@ brainIndex();
     /* v386: the track record saves confirmed trades and reversals (sent), and also STRONG BUY / STRONG SELL from Smart Analysis
        (recorded only, never sent). */
     /* v607: the save follows the note. A call whose decision is not "Confirmed" is never saved to the track record. */
-    if (!(r.decision && r.decision.send && /^Confirmed:|^Reversal:/.test(String(r.decision.text || "")))) { delete SA.pend[s]; return; }
+    if (r.ctxBlocked || r.locBlocked || r.rulesBlocked) { delete SA.pend[s]; return; }   /* v619: a call that fails Rule 1 Context is never saved */
+    if (!(saSendOf(r) || (r.decision && r.decision.send && /^Confirmed:|^Reversal:/.test(String(r.decision.text || ""))))) { delete SA.pend[s]; return; }
     var sendS = saSendOf(r), sigT = String(r.signal || "").trim();
     var strongRec = false;   /* only sent (fully aligned) calls are saved */
     var setup = sendS ? sendS.label : (strongRec ? sigT : "");
@@ -15369,6 +15954,647 @@ brainIndex();
       setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
     } catch (e) { (window.logErr || function () {})("export csv", e); }
   };
+  /* Factor 10 (display only): each setup type's own record. A setup type is the saved label (for example CONFIRMED TRADE NOW BUY).
+     A win rate is shown only once the type has EVIDENCE_MIN closed trades. Nothing is gated on this. */
+  function setupEvidence() {
+    var by = {};
+    salItems().forEach(function (x) {
+      var k = String(x.sig || x.side || "?");
+      var e = by[k] || (by[k] = { type: k, w: 0, l: 0, e: 0, open: 0 });
+      if (x.state === "win") e.w++; else if (x.state === "loss") e.l++; else if (x.state === "expired") e.e++; else e.open++;
+    });
+    return Object.keys(by).sort().map(function (k) {
+      var e = by[k], closed = e.w + e.l;
+      return { type: e.type, w: e.w, l: e.l, expired: e.e, open: e.open, closed: closed,
+               ready: closed >= EVIDENCE_MIN, rate: closed ? e.w / closed : null };
+    });
+  }
+  window.setupEvidence = setupEvidence;
+  function setupEvidenceHtml() {
+    var rows = setupEvidence();
+    if (!rows.length) return "";
+    return '<div class="sa-se"><p><b>By setup type</b> (display only, nothing is gated on this)</p>' + rows.map(function (r) {
+      var line = r.ready
+        ? Math.round(r.rate * 100) + "% won (" + r.w + " W / " + r.l + " L of " + r.closed + " closed)"
+        : r.closed + " closed so far, win rate shown after " + EVIDENCE_MIN;
+      return "<p>" + esc(r.type) + ": " + line + ", " + r.open + " open" + (r.expired ? ", " + r.expired + " expired" : "") + "</p>";
+    }).join("") + "</div>";
+  }
+  /* ---- backtest engine: the same rule functions the live app uses, run on the bars up to each replay day ---- */
+  var BT_HOLD_DAYS = 1e6;   /* v6_3: no time limit. A trade stays open until the stop or the target is hit; only the end of the data stops it. */
+  function btEntryAt(s, bars, i) {
+    /* checks BUY and SELL separately at replay day i. ok and dir: the first direction that passes every gate.
+       byDir: the failing reasons for each direction, so the counts show both sides. */
+    var out = { ok: false, dir: 0, fails: [], byDir: { 1: [], "-1": [] } };
+    BT.on = true; BT.bars[s] = bars; BT.i = i; BT.px = bars[i].c; BT.open = [];
+    try {
+      [1, -1].forEach(function (dir) {
+        var c1 = ctxRule1(s, dir), l2 = locationRule2(s, dir), rg = rulesGate(s, dir);
+        var fails = [].concat(c1.fail, l2.fail, rg.fail);
+        out.byDir[dir] = fails;
+        if (fails.length === 0 && !out.ok) { out.ok = true; out.dir = dir; }
+      });
+    } catch (e) { out.fails = ["could not be read: " + e.message]; out.byDir = { 1: out.fails, "-1": out.fails }; }
+    finally { BT.on = false; }
+    return out;
+  }
+  function btSimulate(s, bars, i, dir) {
+    /* entry at the replay day's close, stop and target from the app's own plan; stop is checked first inside a bar */
+    BT.on = true; BT.bars[s] = bars; BT.i = i; BT.px = bars[i].c; BT.open = [];
+    var plan = null;
+    try { plan = livePlanFor(s, dir); } finally { BT.on = false; }
+    if (!plan) return null;
+    var entry = bars[i].c, stop = plan.stop, target = entry + (plan.target - plan.entry);   /* keep the plan's reward distance, measured from the actual entry (the close) */
+    if (!(isFinite(stop) && isFinite(target))) return null;
+    if (dir > 0 ? !(stop < entry && target > entry) : !(stop > entry && target < entry)) return null;
+    var risk = Math.abs(entry - stop), end = Math.min(bars.length - 1, i + BT_HOLD_DAYS);
+    for (var j = i + 1; j <= end; j++) {
+      var b = bars[j];
+      if (dir > 0 ? b.l <= stop : b.h >= stop) return { entry: entry, stop: stop, target: target, exitI: j, exit: stop, result: "loss", R: -1, risk: risk };
+      if (dir > 0 ? b.h >= target : b.l <= target) return { entry: entry, stop: stop, target: target, exitI: j, exit: target, result: "win", R: Math.abs(target - entry) / risk, risk: risk };
+    }
+    var last = bars[end];
+    var R = (last.c - entry) * dir / risk;
+    return { entry: entry, stop: stop, target: target, exitI: end, exit: last.c, result: "expired", R: R, risk: risk };
+  }
+  /* ---- v6_2 backtest history: two years of daily candles per instrument, from the app's own Yahoo fetch. Kept apart from the live store. ---- */
+  var BT_HIST = {}, BT_HIST_MIN = 300, BT_DEFAULT_MAX = 40;
+  function btToBars(r) {
+    return yhSeries(r).slice().reverse().filter(function (b) { return b && b.c > 0 && !isNaN(b.t); })
+      .map(function (b) { return { t: b.t, o: b.o != null ? b.o : b.c, h: b.h != null ? b.h : b.c, l: b.l != null ? b.l : b.c, c: b.c, v: b.v }; });
+  }
+  function btLoadHistory(syms) {
+    var todo = syms.filter(function (s) { return (yhOk(s) || usStock(s)) && !(BT_HIST[s] && BT_HIST[s].length >= BT_HIST_MIN); });
+    var batches = []; for (var i = 0; i < todo.length; i += 20) batches.push(todo.slice(i, i + 20));
+    return batches.reduce(function (p, batch) {
+      return p.then(function () {
+        var ys = batch.map(yhSym);
+        return yhGet(ys, "2y", "1d").then(function (res) {
+          batch.forEach(function (s, k) {
+            var r = res && res[ys[k]];
+            var bars = r ? btToBars(r) : [];
+            if (bars.length >= BT_HIST_MIN) BT_HIST[s] = bars;
+          });
+        }, function () { /* this batch failed: its instruments stay skipped */ });
+      });
+    }, Promise.resolve()).then(function () { return syms.filter(function (s) { return BT_HIST[s] && BT_HIST[s].length >= BT_HIST_MIN; }).length; });
+  }
+  window.btLoadHistory = btLoadHistory;
+  function btSeries(s) {
+    if (BT_HIST[s] && BT_HIST[s].length >= BT_HIST_MIN) return BT_HIST[s].slice();
+    var arr = (((W.hist || {})[s] || {}).daily || []).filter(function (b) { return b && b.c > 0 && !isNaN(b.t); });
+    return arr.slice().sort(function (a, b) { return a.t - b.t; });
+  }
+  /* Replay one symbol across its history: one open position at a time, first passing direction wins, 20-day limit. */
+  var BT_BLOCK = { days: 0, by: {} };
+  function btReplay(s, bars) {
+    var trades = [], i = 260;
+    while (i < bars.length - 1) {
+      var e = btEntryAt(s, bars, i);
+      BT_BLOCK.days++;
+      if (!e.ok) {
+        [1, -1].forEach(function (d) { var f = e.byDir[d] || []; var fid = (d > 0 ? 'BUY' : 'SELL') + ': ' + (f.length ? String(f[0]).split(':')[0] : 'none'); BT_BLOCK.by[fid] = (BT_BLOCK.by[fid] || 0) + 1; });
+        i++; continue;
+      }
+      var t = btSimulate(s, bars, i, e.dir);
+      if (!t) { i++; continue; }
+      trades.push({ sym: s, dir: e.dir, date: bars[i].t, exitDate: bars[t.exitI].t, entry: t.entry, stop: t.stop, target: t.target, exit: t.exit, result: t.result, R: t.R });
+      i = t.exitI + 1;
+    }
+    return trades;
+  }
+  /* Each saved call, checked against the new rules as they stood on its day. */
+  function btPastCalls(s, bars) {
+    var out = [];
+    salItems().filter(function (x) { return x.sym === s; }).forEach(function (x) {
+      var day = Math.floor(x.at / 864e5) * 864e5, idx = -1;
+      for (var k = 0; k < bars.length; k++) { if (Math.floor(bars[k].t / 864e5) * 864e5 === day) { idx = k; break; } }
+      if (idx < 260) return;
+      var dir = x.side === "BUY" ? 1 : -1;
+      BT.on = true; BT.bars[s] = bars; BT.i = idx; BT.px = bars[idx].c; BT.open = [];
+      var c1, l2, rg;
+      try { c1 = ctxRule1(s, dir); l2 = locationRule2(s, dir); rg = rulesGate(s, dir); } finally { BT.on = false; }
+      var fails = [].concat(c1.fail, l2.fail, rg.fail);
+      out.push({ sym: s, date: bars[idx].t, side: x.side, sig: x.sig, state: x.state, passed: fails.length === 0, why: fails[0] || "" });
+    });
+    return out;
+  }
+  /* Run the backtest. symbols: optional list; default is every instrument in the track record. */
+  function backtestRun(symbols) {
+    var syms = symbols && symbols.length ? symbols.slice() : [];
+    if (!syms.length) { salItems().forEach(function (x) { if (syms.indexOf(x.sym) < 0) syms.push(x.sym); }); }
+    if (!syms.length) { try { syms = allSymbolsList().slice(0, BT_DEFAULT_MAX); } catch (e) { syms = []; } }
+    var calls = [], trades = [], skipped = [];
+    BT_BLOCK = { days: 0, by: {} };
+    syms.forEach(function (s) {
+      var bars = btSeries(s);
+      if (bars.length < 300) { skipped.push(s); return; }
+      try {
+        calls = calls.concat(btPastCalls(s, bars));
+        trades = trades.concat(btReplay(s, bars));
+      } catch (e) { skipped.push(s); }
+    });
+    BT.on = false;
+    return { calls: calls, trades: trades, skipped: skipped, symbols: syms.length, block: { days: BT_BLOCK.days, by: BT_BLOCK.by } };
+  }
+  function btSummary(list) {
+    var n = list.length, w = list.filter(function (t) { return t.result === "win"; }).length, l = list.filter(function (t) { return t.result === "loss"; }).length;
+    var ex = list.filter(function (t) { return t.result === "expired"; }).length, R = list.reduce(function (a, t) { return a + t.R; }, 0);
+    return { n: n, w: w, l: l, expired: ex, rate: (w + l) ? w / (w + l) : null, R: R, avgR: n ? R / n : null };
+  }
+  window.backtestRun = backtestRun;
+  window.btSimulate = btSimulate;
+  window.btEntryAt = btEntryAt;
+  window.btReplay = btReplay;
+  window.BT = BT;
+  /* ---- backtest panel, shown on the track record page ---- */
+  var BT_HTML = "";
+  function btShow() {
+    var pending = "Loading two years of daily history…";
+    BT_HTML = '<div class="sa-bt"><p>' + pending + "</p></div>";
+    var trk0 = document.getElementById("sa-track"); if (trk0) { trk0._h = null; trk0.innerHTML = saTrackHtml(); }
+    var syms = [];
+    salItems().forEach(function (x) { if (syms.indexOf(x.sym) < 0) syms.push(x.sym); });
+    if (!syms.length) { try { syms = allSymbolsList().slice(0, BT_DEFAULT_MAX); } catch (e) { syms = []; } }
+    btLoadHistory(syms).then(function (loaded) { btRunAndShow(syms, loaded); }, function (e) { btRunAndShow(syms, 0, e); });
+  }
+  function btRunAndShow(syms, loaded, err) {
+    try {
+      var r = backtestRun(syms);
+      r.loaded = loaded;
+      var pc = function (a, b) { return b ? Math.round(a / b * 100) + "%" : "n/a"; };
+      var passed = r.calls.filter(function (c) { return c.passed; }), blocked = r.calls.filter(function (c) { return !c.passed; });
+      var sPass = btSummary(passed.map(function (c) { return { result: c.state === "win" ? "win" : c.state === "loss" ? "loss" : "expired", R: 0 }; }));
+      var sBlk = btSummary(blocked.map(function (c) { return { result: c.state === "win" ? "win" : c.state === "loss" ? "loss" : "expired", R: 0 }; }));
+      var sRep = btSummary(r.trades);
+      var h = '<div class="sa-bt"><p><b>BACKTEST, new rules</b> (' + r.symbols + " instruments, " + (r.loaded || 0) + " with two years of history, " + r.skipped.length + " skipped" + (err ? "; history load failed: " + esc(String(err && err.message || err)) : "") + ")</p>";
+      h += "<p>Past saved calls: <b>" + r.calls.length + "</b>. The new rules would have passed <b>" + passed.length + "</b> (won " + sPass.w + ", lost " + sPass.l + ", still open or expired " + sPass.expired + ", win rate " + pc(sPass.w, sPass.w + sPass.l) + ") and blocked <b>" + blocked.length + "</b> (won " + sBlk.w + ", lost " + sBlk.l + ", win rate " + pc(sBlk.w, sBlk.w + sBlk.l) + ").</p>";
+      h += "<p>Full replay of the same instruments, one trade at a time: <b>" + sRep.n + "</b> trades, won " + sRep.w + ", lost " + sRep.l + ", expired " + sRep.expired + ", win rate " + pc(sRep.w, sRep.w + sRep.l) + ", total " + (sRep.R >= 0 ? "+" : "") + sRep.R.toFixed(1) + "R.</p>";
+      h += '<p class="sa-note">Not replayed: news (no past headlines), the performance gate, the market-hours check, the group limit across instruments, and the live price (the replay uses each day\'s close). Stops and targets come from the app\'s plan. Past results come from the rules as they were when each call was saved.</p>';
+      var blk = r.block || { days: 0, by: {} };
+      var reasons = Object.keys(blk.by).map(function (k) { return { id: k, n: blk.by[k] }; }).sort(function (a, b) { return b.n - a.n; });
+      h += '<p><b>Why replay days were blocked</b> (' + blk.days + ' days checked, first failing rule each day):</p>';
+      h += reasons.length ? reasons.slice(0, 10).map(function (x) { return '<p>' + esc(x.id) + ': <b>' + x.n + '</b> (' + Math.round(x.n / Math.max(1, blk.days) * 100) + '%)</p>'; }).join('') : '<p class="sa-note">No days were checked.</p>';
+      if (r.trades.length) {
+        h += '<table style="width:100%;font-size:12px;border-collapse:collapse"><tr><th align="left">Date</th><th align="left">Symbol</th><th>Side</th><th align="right">Entry</th><th align="right">Stop</th><th align="right">Target</th><th>Result</th><th align="right">R</th></tr>';
+        h += r.trades.slice(-60).map(function (t) {
+          var d = new Date(t.date).toISOString().slice(0, 10);
+          return "<tr><td>" + d + "</td><td>" + esc(t.sym) + "</td><td align=center>" + (t.dir > 0 ? "BUY" : "SELL") + '</td><td align="right">' + t.entry.toFixed(2) + '</td><td align="right">' + t.stop.toFixed(2) + '</td><td align="right">' + t.target.toFixed(2) + "</td><td align=center>" + t.result + '</td><td align="right">' + (t.R >= 0 ? "+" : "") + t.R.toFixed(2) + "</td></tr>";
+        }).join("") + "</table>";
+        if (r.trades.length > 60) h += '<p class="sa-note">Showing the latest 60 of ' + r.trades.length + " trades.</p>";
+      } else h += '<p class="sa-note">No replayed trades yet.</p>';
+      h += "</div>";
+      BT_HTML = h;
+    } catch (e) { BT_HTML = '<div class="sa-bt"><p>The backtest could not run: ' + esc(String(e && e.message || e)) + "</p></div>"; }
+    var trk = document.getElementById("sa-track"); if (trk) { trk._h = null; trk.innerHTML = saTrackHtml(); }
+  }
+  window.btShow = btShow;
+  window.btHtml = function () { return BT_HTML; };
+  /* ---- v6_2 replay export: every replay day, both sides, every rule's pass or fail, and what a trade entered at that close would have done. No rule changes. ---- */
+  function btDayRecords(s, bars) {
+    var out = [];
+    for (var i = 260; i < bars.length - 1; i++) {
+      for (var k = 0; k < 2; k++) {
+        var dir = k === 0 ? 1 : -1;
+        var rec = { sym: s, t: bars[i].t, dir: dir, close: bars[i].c, pass: false, first: "", ruleOk: {}, sim: null };
+        BT.on = true; BT.bars[s] = bars; BT.i = i; BT.px = bars[i].c; BT.open = [];
+        try {
+          var c1 = ctxRule1(s, dir), l2 = locationRule2(s, dir), rg = rulesGate(s, dir);
+          [].concat(c1.rows || [], l2.rows || [], rg.rows || []).forEach(function (r) { rec.ruleOk[r.id] = r.ok ? 1 : 0; });
+          (rg.guidance || []).forEach(function (r) { rec.ruleOk['guidance: ' + r.id] = r.ok ? 1 : 0; });
+          var fails = [].concat(c1.fail || [], l2.fail || [], rg.fail || []);
+          rec.pass = fails.length === 0;
+          rec.first = fails.length ? String(fails[0]).split(":")[0] : "";
+        } catch (e) { rec.first = "error"; }
+        finally { BT.on = false; }
+        try { rec.sim = btSimulate(s, bars, i, dir); } catch (e) { rec.sim = null; }
+        BT.on = false;
+        out.push(rec);
+      }
+    }
+    return out;
+  }
+  function btCsvQ(v) { return '"' + String(v === undefined || v === null ? "" : v).replace(/"/g, '""') + '"'; }
+  function btBuildCsv(syms) {
+    var recs = [], used = 0;
+    syms.forEach(function (s) {
+      var bars = btSeries(s);
+      if (bars.length < BT_HIST_MIN) return;
+      used++;
+      recs = recs.concat(btDayRecords(s, bars));
+    });
+    var cols = [];
+    recs.forEach(function (r) { Object.keys(r.ruleOk).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); });
+    var head = ["symbol", "date", "side", "close", "pass_all", "first_fail", "sim_result", "sim_R", "stop", "target"].concat(cols.map(function (c) { return "rule: " + c; }));
+    var lines = [head.map(btCsvQ).join(",")];
+    recs.forEach(function (r) {
+      var d = new Date(r.t).toISOString().slice(0, 10);
+      var sim = r.sim;
+      var row = [r.sym, d, r.dir > 0 ? "BUY" : "SELL", r.close.toFixed(4), r.pass ? 1 : 0, r.first,
+                 sim ? sim.result : "none", sim ? sim.R.toFixed(3) : "", sim ? sim.stop.toFixed(4) : "", sim ? sim.target.toFixed(4) : ""];
+      cols.forEach(function (c) { row.push(r.ruleOk[c] === undefined ? "" : r.ruleOk[c]); });
+      lines.push(row.map(btCsvQ).join(","));
+    });
+    return { csv: lines.join("\n"), rows: recs.length, instruments: used };
+  }
+  window.btBuildCsv = btBuildCsv;
+  function btExportCsv() {
+    var syms = [];
+    salItems().forEach(function (x) { if (syms.indexOf(x.sym) < 0) syms.push(x.sym); });
+    if (!syms.length) { try { syms = allSymbolsList().slice(0, BT_DEFAULT_MAX); } catch (e) { syms = []; } }
+    BT_HTML = '<div class="sa-bt"><p>Preparing the replay export: loading history, then checking every day…</p></div>';
+    var trk0 = document.getElementById("sa-track"); if (trk0) { trk0._h = null; trk0.innerHTML = saTrackHtml(); }
+    btLoadHistory(syms).then(function () {
+      var res = btBuildCsv(syms);
+      var blob = new Blob([res.csv], { type: "text/csv" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = "stark_replay_" + new Date().toISOString().slice(0, 10) + ".csv";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      BT_HTML = '<div class="sa-bt"><p>Replay export ready: ' + res.rows + " day-and-side rows from " + res.instruments + " instruments. If no file was saved, tell me.</p></div>";
+    }).catch(function (e) {
+      BT_HTML = '<div class="sa-bt"><p>The export could not run: ' + esc(String(e && e.message || e)) + "</p></div>";
+    }).then(function () { var trk = document.getElementById("sa-track"); if (trk) { trk._h = null; trk.innerHTML = saTrackHtml(); } });
+  }
+  window.btExportCsv = btExportCsv;
+  /* ===== v6_3 DEEP BACKTEST: every instrument the data source can give, as many years as it gives (range "max"), no rule changes.
+     Instead of one CSV row per day (millions of rows), every replay day is counted into a small table:
+     year x side x target size x which rules passed -> trades, wins, losses, expired, total R.
+     Each trade is simulated at several target sizes (0.5R, 1R, 1.5R, 2R, 3R, and the app's own plan target) with the same stop,
+     stop first when one candle touches both. Progress is saved on this device, so a closed app resumes where it stopped. ===== */
+  var BTD_MULTS = [0.5, 1, 1.5, 2, 3, 5], BTD_KEY = "stark_deep_bt_v2", BTD_BATCH = 20;
+  var BTD = { run: false, stop: false, show: false, loaded: false, agg: {}, tmp: {}, agg2: {}, tmp2: {}, bench: {}, rules: [], done: {}, skipped: [], total: 0, days: 0, err: 0, range: "", t0: 0, msg: "", cur: "", lock: null, sumHtml: "" };
+  function btdSave() {
+    try { localStorage.setItem(BTD_KEY, JSON.stringify({ agg: BTD.agg, agg2: BTD.agg2, dip: BTD.dip, rules: BTD.rules, done: BTD.done, skipped: BTD.skipped, days: BTD.days, err: BTD.err })); } catch (e) { /* too big or blocked: no resume, the run still works */ }
+  }
+  function btdLoad() {
+    if (BTD.loaded) return; BTD.loaded = true;
+    try {
+      var o = JSON.parse(localStorage.getItem(BTD_KEY) || "null");
+      if (o && o.agg) { BTD.agg = o.agg; BTD.agg2 = o.agg2 || {}; BTD.dip = o.dip || {}; BTD.rules = o.rules || []; BTD.done = o.done || {}; BTD.skipped = o.skipped || []; BTD.days = o.days || 0; BTD.err = o.err || 0; }
+    } catch (e) { /* nothing saved */ }
+  }
+  function btdAdd(bag, yr, dir, mult, bits, res, R) {
+    var key = yr + "|" + (dir > 0 ? "BUY" : "SELL") + "|" + mult + "|" + bits;
+    var a = bag[key] || (bag[key] = { n: 0, w: 0, l: 0, e: 0, R: 0 });
+    a.n++; if (res === "win") a.w++; else if (res === "loss") a.l++; else if (res === "expired") a.e++;
+    a.R += R;
+  }
+
+  /* market direction on a past day, same idea as the live 1c rule: the index is "rising" when at least 3 of its day, week, month and 3-month moves are up and it sits above its 20-day average, "falling" for the mirror, otherwise "mixed". Uses only bars up to that day. */
+  function btdRegimeAt(idx, t) {
+    var bb = BTD.bench[idx]; if (!bb || bb.length < 70) return null;
+    var lo = 0, hi = bb.length - 1, k = -1, m;
+    while (lo <= hi) { m = (lo + hi) >> 1; if (bb[m].t <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+    if (k < 63) return null;
+    var px = bb[k].c, ma = 0, q;
+    for (q = k - 19; q <= k; q++) ma += bb[q].c; ma /= 20;
+    var ups = 0, dns = 0, n = 0;
+    [1, 5, 21, 63].forEach(function (d) { var pv = bb[k - d].c; if (pv > 0) { var x = px / pv - 1; n++; if (x > 0) ups++; else if (x < 0) dns++; } });
+    if (n >= 3 && ups >= 3 && px > ma) return "rising";
+    if (n >= 3 && dns >= 3 && px < ma) return "falling";
+    return "mixed";
+  }
+  var BTD_X = ["stretched 2 ATR from the 20-day average, in the trade's direction", "RSI extreme in the trade's direction (70+ buy, 30- sell)", "at a 20-day high (buy) or 20-day low (sell)", "market agrees with the trade", "market against the trade", "with the 200-day trend"];
+  var BTD_CORE2 = ["1a averages", "1b trend strength", "1b volatility", "3 trigger", "3 momentum"], BTD_T2 = { "1": 1, "1.5": 1, "2": 1 };
+  function btdLoadBench() {
+    var names = ["SPY", "EWU", "FEZ", "UUP"], ys = names.map(yhSym), ranges = ["max", "10y", "5y", "2y"];
+    if (BTD.bench.SPY && BTD.bench.SPY.length > 300) return Promise.resolve();
+    function attempt(k) {
+      return yhGet(ys, ranges[k], "1d").then(function (res) {
+        var got = 0;
+        names.forEach(function (nm, n) { var r = res && res[ys[n]]; if (!r) return; var b = btToBars(r); if (b.length > 300) { BTD.bench[nm] = b; got++; } });
+        if (!got && k < ranges.length - 1) return attempt(k + 1);
+      }, function (e) { if (k < ranges.length - 1) return attempt(k + 1); });
+    }
+    return attempt(0);
+  }
+  /* one replay day, both sides: which rules pass, then what a trade entered at that close would have done at each target size */
+  /* ===== v6_4 DIP-BUY TEST: a separate test, not a live rule. A BUY at the close when the stock is above its 200-day average,
+     closed below its 10-day average at least once in the 4 days before today, and is back above its 10-day average today.
+     Grouped by the market reading of the driver index: against (the market is moving opposite to the trade), agree, mixed, no data,
+     or no driver. Stop and target come from the live plan (1.5R). Stop first when one candle touches both. No time limit. ===== */
+  var DIP_TARGET_R = 1.5, DIP_LOOKBACK = 5;
+  function btdDipOutcome(bars, i, stop, target, dir) {
+    for (var j = i + 1; j < bars.length; j++) {
+      var b = bars[j];
+      if (dir > 0 ? b.l <= stop : b.h >= stop) return { res: "loss", RR: -1 };
+      if (dir > 0 ? b.h >= target : b.l <= target) return { res: "win", RR: DIP_TARGET_R };
+    }
+    return { res: "expired", RR: 0 };
+  }
+  /* the forward setup, tested the same way as the live rule: side = +1 (BUY) or -1 (SELL). Groups per side:
+     agree = the driver reading agrees with the side, against = it is against, mixed, no data, no driver. */
+  function btdDip(s, bars, i, yr, dir) {
+    dir = dir || 1;
+    var cc = closedBars(s).map(function (b) { return b.c; });
+    if (cc.length < 200) return;
+    var last = cc.length - 1, px = cc[last], s200 = smaOf(cc, 200), s10 = smaOf(cc, 10), j, dipped = false;
+    if (dir > 0 ? !(px > s200 && px > s10) : !(px < s200 && px < s10)) return;
+    for (j = last - DIP_LOOKBACK + 1; j < last; j++) {
+      var ma = smaOf(cc.slice(0, j + 1), 10);
+      if (dir > 0 ? cc[j] < ma : cc[j] > ma) { dipped = true; break; }
+    }
+    if (!dipped) return;
+    var plan = livePlanFor(s, dir);
+    if (!plan || !isFinite(plan.stop) || !isFinite(plan.target)) return;
+    var group, dv = ctxDriverFor(s);
+    if (!dv) group = "no driver";
+    else {
+      var wd = btdRegimeAt(dv.idx, bars[i].t);
+      var need = ((dir > 0) !== dv.invert) ? "rising" : "falling";
+      if (!wd) group = "no data";
+      else if (wd === "mixed") group = "mixed";
+      else if (wd === need) group = "agree";
+      else group = "against";
+    }
+    var o = btdDipOutcome(bars, i, plan.stop, plan.target, dir);
+    btdAdd(BTD.tmp3, yr, dir, group, "", o.res, o.RR);
+  }
+  function btdCsv3() {
+    var head = ["year", "side", "market_group", "n", "wins", "losses", "still_open", "sum_R", "win_rate"];
+    var lines = [head.map(btCsvQ).join(",")];
+    Object.keys(BTD.dip || {}).sort().forEach(function (k) {
+      var p = k.split("|"), a = BTD.dip[k], dec = a.w + a.l;
+      lines.push([p[0], p[1], p[2], a.n, a.w, a.l, a.e, a.R.toFixed(3), dec ? (a.w / dec).toFixed(3) : ""].map(btCsvQ).join(","));
+    });
+    var blob = new Blob([lines.join("\n")], { type: "text/csv" }), url = URL.createObjectURL(blob), el = document.createElement("a");
+    el.href = url; el.download = "stark_dip_test_" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    return lines.length - 1;
+  }
+  window.btdCsv3 = btdCsv3; window.btdDay = btdDay; window.btdStart = btdStart; window.btdDoSymbol = btdDoSymbol; window.allSymbolsList = allSymbolsList; window.yhSym = yhSym; window.yhOk = yhOk; window.usStock = usStock; window.yhDataName = yhDataName; window.btdDip = btdDip; window.BTD = BTD;
+  function btdDay(s, bars, i) {
+    var yr = new Date(bars[i].t).getUTCFullYear(), entry = bars[i].c;
+    BTD.days++;
+    if (BTD.only2) {
+      BT.on = true; BT.bars[s] = bars; BT.i = i; BT.px = entry; BT.open = [];
+      try { btdDip(s, bars, i, yr, 1); btdDip(s, bars, i, yr, -1); } catch (e) { /* skipped for this day */ } finally { BT.on = false; }
+      return;
+    }
+    [1, -1].forEach(function (dir) {
+      var ok = {}, plan = null, atr = 0, ex = null;
+      BT.on = true; BT.bars[s] = bars; BT.i = i; BT.px = entry; BT.open = [];
+      try {
+        var c1 = ctxRule1(s, dir), l2 = locationRule2(s, dir), rg = rulesGate(s, dir);
+        [].concat(c1.rows || [], l2.rows || [], rg.rows || []).forEach(function (r) { ok[r.id] = r.ok ? 1 : 0; });
+        (rg.guidance || []).forEach(function (r) { ok["guidance: " + r.id] = r.ok ? 1 : 0; });
+        plan = livePlanFor(s, dir);
+        atr = tgAtr(closedBars(s), 14);
+        /* 1c market, really tested: the live rule is switched on in the replay, so it is measured here from the index history */
+        var dv = ctxDriverFor(s), wd = null, need = null;
+        if (dv) { wd = btdRegimeAt(dv.idx, bars[i].t); need = ((dir > 0) !== dv.invert) ? "rising" : "falling"; if (wd) ok["1c market tested"] = wd === need ? 1 : 0; }
+        else ok["1c market tested"] = 1;
+        /* how stretched price already is, and where the market and the long trend stand */
+        var cc = closedBars(s).map(function (b) { return b.c; });
+        if (atr > 0 && cc.length >= 200) {
+          var pxx = cc[cc.length - 1], s20 = smaOf(cc, 20), s200 = smaOf(cc, 200), rr = rsiOf(cc, 14), h20 = -Infinity, l20 = Infinity, qq;
+          for (qq = cc.length - 20; qq < cc.length; qq++) { if (cc[qq] > h20) h20 = cc[qq]; if (cc[qq] < l20) l20 = cc[qq]; }
+          ex = [dir * (pxx - s20) / atr >= 2 ? 1 : 0, (dir > 0 ? rr >= 70 : rr <= 30) ? 1 : 0, (dir > 0 ? pxx >= h20 : pxx <= l20) ? 1 : 0,
+                wd ? (wd === need ? 1 : 0) : "-", wd ? ((wd !== need && wd !== "mixed") ? 1 : 0) : "-", dir * (pxx - s200) > 0 ? 1 : 0];
+        }
+        if (dir > 0) { try { btdDip(s, bars, i, yr); } catch (e) { /* dip test skipped for this day */ } }
+      } catch (e) { BTD.err++; BT.on = false; return; }
+      BT.on = false;
+      if (plan && atr > 0) ok["x risk within 1 ATR"] = Math.abs(entry - plan.stop) <= atr * (1 + 1e-9) ? 1 : 0;   /* with a 1.5 ATR target, reward-to-risk is 1.5 or better only when the stop is within 1 ATR */
+      Object.keys(ok).forEach(function (id) { if (BTD.rules.indexOf(id) < 0) BTD.rules.push(id); });
+      var bits = BTD.rules.map(function (id) { return ok[id] === undefined ? "-" : ok[id]; }).join("");
+      var stop = plan ? plan.stop : NaN, target = plan ? entry + (plan.target - plan.entry) : NaN;
+      if (!plan || !isFinite(stop) || !isFinite(target) || (dir > 0 ? !(stop < entry && target > entry) : !(stop > entry && target < entry))) { btdAdd(BTD.tmp, yr, dir, "none", bits, "none", 0); return; }
+      var risk = Math.abs(entry - stop), end = bars.length - 1, js = -1, j, b;   /* no expiry: runs to the stop or target */
+      for (j = i + 1; j <= end; j++) { b = bars[j]; if (dir > 0 ? b.l <= stop : b.h >= stop) { js = j; break; } }
+      var bits2 = ex ? ex.join("") + BTD_CORE2.map(function (id) { return ok[id] === undefined ? "-" : ok[id]; }).join("") : null;
+      var one = function (label, tgt, winR) {
+        var lim = js >= 0 ? js - 1 : end, jt = -1, k, bb, res, RR;
+        for (k = i + 1; k <= lim; k++) { bb = bars[k]; if (dir > 0 ? bb.h >= tgt : bb.l <= tgt) { jt = k; break; } }
+        if (jt >= 0) { res = "win"; RR = winR; } else if (js >= 0) { res = "loss"; RR = -1; } else { res = "expired"; RR = 0; }   /* neither hit before the data ends: still open, not counted in R */
+        btdAdd(BTD.tmp, yr, dir, label, bits, res, RR);
+        if (bits2 && BTD_T2[label]) btdAdd(BTD.tmp2, yr, dir, label, bits2, res, RR);
+      };
+      one("plan", target, Math.abs(target - entry) / risk);
+      BTD_MULTS.forEach(function (m) { one(String(m), entry + dir * m * risk, m); });
+      if (atr > 0) one("1.5atr", entry + dir * 1.5 * atr, 1.5 * atr / risk);   /* reward fixed at 1.5 ATR from entry, whatever the stop distance */
+    });
+  }
+  /* replays one instrument in short slices so the page stays responsive; its counts join the total only when it finishes */
+  function btdDoSymbol(s, bars) {
+    return new Promise(function (resolve) {
+      var i = 260; BTD.tmp = {}; BTD.tmp2 = {}; BTD.tmp3 = {}; BTD.dip = BTD.dip || {};
+      function slice() {
+        var t0 = Date.now();
+        while (i < bars.length - 1 && Date.now() - t0 < 40 && !BTD.stop) { btdDay(s, bars, i); i++; }
+        if (BTD.stop || i >= bars.length - 1) {
+          BT.on = false; delete BT.bars[s];
+          if (!BTD.stop) {
+            Object.keys(BTD.tmp).forEach(function (k) {
+              var t = BTD.tmp[k], a = BTD.agg[k] || (BTD.agg[k] = { n: 0, w: 0, l: 0, e: 0, R: 0 });
+              a.n += t.n; a.w += t.w; a.l += t.l; a.e += t.e; a.R += t.R;
+            });
+          }
+          if (!BTD.stop) {
+            Object.keys(BTD.tmp2).forEach(function (k) {
+              var t = BTD.tmp2[k], a = BTD.agg2[k] || (BTD.agg2[k] = { n: 0, w: 0, l: 0, e: 0, R: 0 });
+              a.n += t.n; a.w += t.w; a.l += t.l; a.e += t.e; a.R += t.R;
+            });
+          }
+          if (!BTD.stop) {
+            Object.keys(BTD.tmp3 || {}).forEach(function (k) {
+              var t = BTD.tmp3[k], a = BTD.dip[k] || (BTD.dip[k] = { n: 0, w: 0, l: 0, e: 0, R: 0 });
+              a.n += t.n; a.w += t.w; a.l += t.l; a.e += t.e; a.R += t.R;
+            });
+          }
+          BTD.tmp = {}; BTD.tmp2 = {}; BTD.tmp3 = {}; return resolve(!BTD.stop);
+        }
+        btdTick(); setTimeout(slice, 0);
+      }
+      slice();
+    });
+  }
+  /* history for a batch: the longest range the server will give, falling back to shorter ones */
+  function btdFetch(batch) {
+    var ys = batch.map(yhSym), ranges = ["max", "10y", "5y", "2y"];
+    function attempt(k) {
+      return yhGet(ys, ranges[k], "1d").then(function (res) {
+        var out = {}, got = 0;
+        batch.forEach(function (s, n) { var r = res && res[ys[n]]; if (!r) return; var bars = btToBars(r); if (bars.length >= BT_HIST_MIN) { out[s] = bars; got++; } });
+        if (!got && k < ranges.length - 1) return attempt(k + 1);
+        if (got) BTD.range = ranges[k];
+        return out;
+      }, function (e) { if (k < ranges.length - 1) return attempt(k + 1); throw e; });
+    }
+    return attempt(0).then(function (out) {
+      /* v6_5: an instrument that came back empty in its batch gets its own request for the longest history it has */
+      var missing = batch.filter(function (s) { return !out[s]; });
+      return missing.reduce(function (p, s) {
+        return p.then(function () {
+          return btdFetchOne(s).then(function (b) { if (b) out[s] = b; }, function () {});
+        });
+      }, Promise.resolve()).then(function () { return out; });
+    });
+  }
+  function btdFetchOne(s) {
+    var ranges = ["max", "10y", "5y", "2y"];
+    function attempt(k) {
+      if (k >= ranges.length) return Promise.resolve(null);
+      return yhGet([yhSym(s)], ranges[k], "1d").then(function (res) {
+        var r = res && res[yhSym(s)];
+        var bars = r ? btToBars(r) : [];
+        if (bars.length >= BT_HIST_MIN) return bars;
+        return attempt(k + 1);
+      }, function () { return attempt(k + 1); });
+    }
+    return attempt(0);
+  }
+  function btdSymbols() {
+    var all = []; try { all = allSymbolsList(); } catch (e) { all = []; }
+    var seen = {};
+    return all.filter(function (s) { if (seen[s]) return false; seen[s] = 1; return yhOk(s) || usStock(s); });
+  }
+  function btdStart(two) {
+    BTD.only2 = !!two;
+    if (BTD.run) return;
+    btdLoad(); BTD.show = true; BTD.stop = false; BTD.run = true; BTD.t0 = Date.now(); BTD.msg = "Starting…";
+    var todo = btdSymbols().filter(function (s) { return BTD.done[s] === undefined; });
+    BTD.total = Object.keys(BTD.done).length + todo.length;
+    try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (l) { BTD.lock = l; }, function () {}); } catch (e) {}
+    var batches = []; for (var i = 0; i < todo.length; i += BTD_BATCH) batches.push(todo.slice(i, i + BTD_BATCH));
+    btdRender(true);
+    BTD.msg = "Loading the market indexes…"; btdTick();
+    batches.reduce(function (p, batch) {
+      return p.then(function () {
+        if (BTD.stop) return;
+        BTD.msg = "Loading history for " + batch.length + " instruments…"; btdRender(false);
+        return btdFetch(batch).then(function (map) {
+          batch.forEach(function (s) { if (!map[s]) { BTD.done[s] = 0; BTD.skipped.push(s); } });
+          return Object.keys(map).reduce(function (q, s) {
+            return q.then(function () {
+              if (BTD.stop) return;
+              BTD.cur = s; BTD.msg = "Replaying"; btdTick();
+              return btdDoSymbol(s, map[s]).then(function (fin) { if (fin) BTD.done[s] = 1; });
+            });
+          }, Promise.resolve());
+        }, function (e) { BTD.lastErr = String(e && e.message || e); BTD.failedBatches = (BTD.failedBatches || 0) + 1; batch.forEach(function (s) { BTD.done[s] = 0; BTD.skipped.push(s); }); }).then(function () { btdSave(); btdRender(true); });
+      });
+    }, btdLoadBench().catch(function () {})).then(function () {
+      BTD.run = false; try { if (BTD.lock) BTD.lock.release(); } catch (e) {} BTD.lock = null;
+      var fin = !BTD.stop; BTD.msg = fin ? "Finished." : "Stopped. Tap Deep backtest again to carry on from here.";
+      btdSave(); btdRender(true);
+      if (fin && BTD.only2) { try { btdCsv3(); } catch (e) {} }
+      else if (fin) { try { btdCsv(); setTimeout(function () { try { btdCsv2(); } catch (e) {} }, 1500); setTimeout(function () { try { btdCsv3(); } catch (e) {} }, 3000); } catch (e) {} }
+    }).catch(function (e) {
+      BTD.run = false; BTD.msg = "The deep backtest stopped: " + String(e && e.message || e); btdSave(); btdRender(true);
+    });
+  }
+  function btdStopNow() { BTD.stop = true; BTD.msg = "Stopping…"; btdTick(); }
+  function btdClear() {
+    if (BTD.run) return;
+    BTD.agg = {}; BTD.tmp = {}; BTD.agg2 = {}; BTD.tmp2 = {}; BTD.dip = {}; BTD.tmp3 = {}; BTD.rules = []; BTD.done = {}; BTD.skipped = []; BTD.days = 0; BTD.err = 0; BTD.range = ""; BTD.msg = "Cleared.";
+    try { localStorage.removeItem(BTD_KEY); } catch (e) {}
+    btdRender(true);
+  }
+  function btdCsv() {
+    var rules = BTD.rules, head = ["year", "side", "target"].concat(rules.map(function (r) { return "rule: " + r; }), ["n", "wins", "losses", "still_open", "sum_R"]);
+    var lines = [head.map(btCsvQ).join(",")];
+    Object.keys(BTD.agg).forEach(function (k) {
+      var p = k.split("|"), a = BTD.agg[k], bits = p[3] || "", row = [p[0], p[1], p[2]];
+      for (var q = 0; q < rules.length; q++) row.push(bits.charAt(q) === "1" || bits.charAt(q) === "0" ? bits.charAt(q) : "");
+      row.push(a.n, a.w, a.l, a.e, a.R.toFixed(3));
+      lines.push(row.map(btCsvQ).join(","));
+    });
+    var blob = new Blob([lines.join("\n")], { type: "text/csv" }), url = URL.createObjectURL(blob), el = document.createElement("a");
+    el.href = url; el.download = "stark_deep_backtest_" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    return lines.length - 1;
+  }
+
+  function btdCsv2() {
+    var head = ["year", "side", "target"].concat(BTD_X.map(function (x) { return "extra: " + x; }), BTD_CORE2.map(function (r) { return "rule: " + r; }), ["n", "wins", "losses", "still_open", "sum_R"]);
+    var lines = [head.map(btCsvQ).join(",")];
+    Object.keys(BTD.agg2).forEach(function (k) {
+      var p = k.split("|"), a = BTD.agg2[k], bits = p[3] || "", row = [p[0], p[1], p[2]];
+      for (var q = 0; q < BTD_X.length + BTD_CORE2.length; q++) row.push(bits.charAt(q) === "1" || bits.charAt(q) === "0" ? bits.charAt(q) : "");
+      row.push(a.n, a.w, a.l, a.e, a.R.toFixed(3));
+      lines.push(row.map(btCsvQ).join(","));
+    });
+    var blob = new Blob([lines.join("\n")], { type: "text/csv" }), url = URL.createObjectURL(blob), el = document.createElement("a");
+    el.href = url; el.download = "stark_deep_extras_" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    return lines.length - 1;
+  }
+  /* on screen: for BUY and SELL separately at the 1.5R target, trades where each extra reading is true against where it is false */
+  function btdExtraHtml() {
+    var st = { BUY: { all: { w: 0, l: 0, R: 0 }, x: BTD_X.map(function () { return [{ w: 0, l: 0, R: 0 }, { w: 0, l: 0, R: 0 }]; }) }, SELL: null };
+    st.SELL = { all: { w: 0, l: 0, R: 0 }, x: BTD_X.map(function () { return [{ w: 0, l: 0, R: 0 }, { w: 0, l: 0, R: 0 }]; }) };
+    Object.keys(BTD.agg2).forEach(function (k) {
+      var p = k.split("|"); if (p[2] !== "1.5" || !st[p[1]]) return;
+      var a = BTD.agg2[k], S = st[p[1]], bits = p[3] || "";
+      S.all.w += a.w; S.all.l += a.l; S.all.R += a.R;
+      for (var j = 0; j < BTD_X.length; j++) { var c = bits.charAt(j); if (c === "1" || c === "0") { var t = S.x[j][c === "1" ? 0 : 1]; t.w += a.w; t.l += a.l; t.R += a.R; } }
+    });
+    var cell = function (t) { var c = t.w + t.l; return c ? c + " trades, " + Math.round(t.w / c * 100) + "% win, " + (t.R / c >= 0 ? "+" : "") + (t.R / c).toFixed(2) + "R" : "none"; };
+    var h = '<p><b>What is missing? (target 1.5R, each side on its own)</b></p>';
+    ["BUY", "SELL"].forEach(function (side) {
+      var S = st[side]; h += '<p class="sa-note">' + side + ' overall: ' + cell(S.all) + '</p><table style="width:100%;font-size:12px;border-collapse:collapse"><tr><th align="left">Reading</th><th align="left">When true</th><th align="left">When false</th></tr>';
+      BTD_X.forEach(function (nm, j) { h += "<tr><td>" + esc(nm) + "</td><td>" + cell(S.x[j][0]) + "</td><td>" + cell(S.x[j][1]) + "</td></tr>"; });
+      h += "</table>";
+    });
+    return h;
+  }
+  /* summary: all replay days, and only the days where every rule (guidance excluded) passed, at each target size */
+  function btdSummary() {
+    var guide = BTD.rules.map(function (r) { return /^(guidance:|x )/.test(r); });
+    var mults = ["plan", "1.5atr"].concat(BTD_MULTS.map(String)), tot = {}, pas = {};
+    mults.forEach(function (m) { tot[m] = { n: 0, w: 0, l: 0, e: 0, R: 0 }; pas[m] = { n: 0, w: 0, l: 0, e: 0, R: 0 }; });
+    Object.keys(BTD.agg).forEach(function (k) {
+      var p = k.split("|"), m = p[2]; if (!tot[m]) return;
+      var a = BTD.agg[k], bits = p[3] || "", all = true;
+      for (var q = 0; q < bits.length; q++) { if (!guide[q] && bits.charAt(q) === "0") { all = false; break; } }
+      [tot[m]].concat(all ? [pas[m]] : []).forEach(function (t) { t.n += a.n; t.w += a.w; t.l += a.l; t.e += a.e; t.R += a.R; });
+    });
+    return { mults: mults, tot: tot, pas: pas };
+  }
+  function btdRow(label, t) {
+    var wr = (t.w + t.l) ? Math.round(t.w / (t.w + t.l) * 100) + "%" : "n/a", avg = (t.w + t.l) ? (t.R / (t.w + t.l)) : null;
+    return "<tr><td>" + label + '</td><td align="right">' + t.n + '</td><td align="right">' + wr + '</td><td align="right">' + (avg === null ? "n/a" : (avg >= 0 ? "+" : "") + avg.toFixed(3)) + '</td><td align="right">' + (t.R >= 0 ? "+" : "") + t.R.toFixed(1) + "</td></tr>";
+  }
+  function btdProgText() {
+    var done = Object.keys(BTD.done).length, el = Math.round((Date.now() - BTD.t0) / 1000);
+    return BTD.msg + (BTD.cur && BTD.run ? " " + BTD.cur : "") + " · " + done + " of " + BTD.total + " instruments · " + BTD.days + " days checked" + (BTD.range ? " · history range " + BTD.range : "") + (BTD.run ? " · " + Math.floor(el / 60) + "m " + (el % 60) + "s" : "");
+  }
+  function btdTick() { var e = document.getElementById("btd-prog"); if (e) e.textContent = btdProgText(); }
+  function btdHtml() {
+    var h = '<div class="sa-bt"><p><b>DEEP BACKTEST</b>, all instruments, longest history the data source gives. Keep the screen on and the phone charging.</p>';
+    h += '<p id="btd-prog">' + esc(btdProgText()) + "</p>";
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">' +
+      (BTD.run ? '<button type="button" onclick="btdStopNow()" style="padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700">Stop</button>' :
+        '<button type="button" onclick="btdStart(true)" style="padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700">Full-history test: dip-buy, market agrees vs against</button>' +
+        '<button type="button" onclick="btdCsv3()" style="padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700">Download forward test CSV</button>' +
+        '<button type="button" onclick="btdClear()" style="padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700">Clear</button>') + "</div>";
+    h += BTD.sumHtml || "";
+    return h + "</div>";
+  }
+  function btdRender(full) {
+    if (full) {
+      var s = btdSummary(), t = '<table style="width:100%;font-size:12px;border-collapse:collapse"><tr><th align="left">Target</th><th align="right">Trades</th><th align="right">Win %</th><th align="right">Avg R</th><th align="right">Total R</th></tr>';
+      var lab = function (m) { return m === "plan" ? "app plan (1.5R)" : m === "1.5atr" ? "1.5 ATR reward" : m + "R"; };
+      t += '<tr><td colspan="5"><b>Days where every rule passed (volume is guidance only)</b></td></tr>' + s.mults.map(function (m) { return btdRow(lab(m), s.pas[m]); }).join("");
+      t += '<tr><td colspan="5"><b>All replay days, both sides (baseline)</b></td></tr>' + s.mults.map(function (m) { return btdRow(lab(m), s.tot[m]); }).join("") + "</table>";
+      t += '<p class="sa-note">' + (BTD.failedBatches ? "History download failed for " + BTD.failedBatches + " batch(es) of 20 instruments. Last error: " + esc(BTD.lastErr || "none") + ". " : "") + (BTD.skipped.length ? "Skipped, first 12: " + esc(BTD.skipped.slice(0, 12).join(", ")) + ". " : "") + Object.keys(BTD.done).filter(function (k) { return BTD.done[k] === 1; }).length + " instruments replayed.</p>" + '<p class="sa-note">Win % counts wins against losses only. Trades still open when the data ends are left out of Win %, Avg R and Total R. A trade stays open until its stop or target is hit. Judge a target by R, not by win %. ' + BTD.skipped.length + " instruments skipped (no usable history). Rule errors: " + BTD.err + ".</p>";
+      BTD.sumHtml = t + btdExtraHtml();
+    }
+    BT_HTML = btdHtml();
+    var trk = document.getElementById("sa-track"); if (trk) { trk._h = null; trk.innerHTML = saTrackHtml(); }
+  }
+  window.btdStart = btdStart; window.btdStopNow = btdStopNow; window.btdClear = btdClear; window.btdCsv = btdCsv; window.btdCsv2 = btdCsv2;
+  function btdOpen() { btdLoad(); BTD.show = true; BTD.msg = Object.keys(BTD.done).length ? "Saved progress found." : "Ready."; BTD.total = Object.keys(BTD.done).length; btdRender(true); }
+  window.btdOpen = btdOpen;
+  function btPanelHtml() {
+    return '<div style="display:flex;justify-content:flex-end;margin:6px 0"><button type="button" onclick="btShow()" style="padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700">Run backtest on past calls</button> <button type="button" onclick="btExportCsv()" style="padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700">Export replay CSV</button> <button type="button" onclick="btdOpen()" style="padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700">Deep backtest</button></div>' + BT_HTML;
+  }
   function saTrackHtml() {
     var st = salStats(), pc = function (a, b) { return b ? Math.round(a / b * 100) + "%" : "n/a"; };
     var h = '<div class="sa-tr-h"><b>TRACK RECORD</b> <span class="fl">' + st.total + " saved · " + st.open + " open · " + st.done + " closed" + (st.hit != null ? " · hit rate " + Math.round(st.hit * 100) + "% (" + st.wins + " W / " + st.loss + " L)" : "") + (st.avgR != null ? " · average " + (st.avgR >= 0 ? "+" : "") + st.avgR.toFixed(2) + " R" : "") + '</span><span class="sa-tr-t">' + (SA.trackOpen ? "▲" : "▼") + "</span></div>";
@@ -15376,6 +16602,8 @@ brainIndex();
     h += '<div class="sa-tr-b"><div style="display:flex;justify-content:flex-end;margin:4px 0 8px"><button type="button" class="sa-tr-exp" onclick="saExportCsv()" style="padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700;cursor:pointer">Export CSV</button></div>';
     h += "<p>Direction right after 1 day: <b>" + pc(st.d1.ok, st.d1.n) + "</b> of " + st.d1.n + " · after 5 days: <b>" + pc(st.d5.ok, st.d5.n) + "</b> of " + st.d5.n + ". STRONG calls that won: <b>" + pc(st.strong.win, st.strong.n) + "</b> of " + st.strong.n + ".</p>";
     h += "<p>When a reading agreed with the call, the trade won: " + [["perf", "performance"], ["chart", "chart"], ["candle", "candlesticks"], ["news", "news"], ["vol", "volume"]].map(function (k) { var f = st.fac[k[0]]; return k[1] + " <b>" + pc(f.win, f.n) + "</b> (" + f.n + ")"; }).join(" · ") + ".</p>";
+    h += setupEvidenceHtml();
+    h += btPanelHtml();
     if (st.wl < 20) h += '<p class="sa-note">Fewer than 20 scored trades: these percentages are not reliable yet. Use them to compare readings once there are more.</p>';
     var list = salItems().slice(0, 400);   /* v367: was capped at 25, so the list showed fewer than the saved count */
     h += list.length ? list.map(function (x) {
@@ -15385,7 +16613,7 @@ brainIndex();
       var tag = salKeep(x) ? x.sig : x.side;   /* v381: CONFIRMED TRADE NOW BUY / SELL only */
       var tagBox = /TRADE NOW|REVERSAL|STRONG/.test(tag) ? ";background:rgba(255,255,255,.08);border:1px solid currentColor;border-radius:6px;padding:0 5px" : "";
       return '<div class="sa-hi" data-id="' + x.id + '"><b class="' + (x.side === "BUY" ? "up" : "dn") + '" style="letter-spacing:.02em' + tagBox + '">' + tag + "</b> " + '<span class="sa-tr-name" data-tr-open="' + esc(x.sym) + '" style="text-decoration:underline;cursor:pointer">' + esc(x.name) + '</span>' + ((typeof groupOf === "function" && groupOf(x.sym)) ? ' <span class="cat-tag">' + esc(groupOf(x.sym)) + '</span>' : '') + ' <span class="fl">' + new Date(x.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "</span> <b class=\"" + cl + '">' + x.state.toUpperCase() + (x.r != null ? " " + (x.r >= 0 ? "+" : "") + x.r + "R" : "") + "</b>" +
-        (SA.hist === x.id ? '<div class="sa-say">' + saChartHtml(x) + esc(x.say || "") + (x.news && x.news.length ? "<br>Headlines then: " + x.news.map(esc).join(" | ") : "") + "<br>Entry " + saFmt(x.px) + ", stop " + saFmt(x.stop) + ", target " + saFmt(x.t1) + (x.exit != null ? ", exit " + saFmt(x.exit) : "") + (x.why ? "<br><b>Why:</b> " + esc(x.why) : "") + "</div>" : "") + "</div>";
+        (SA.hist === x.id ? '<div class="sa-say">' + saChartHtml(x) + saReadingBullets(x) + "</div>" : "") + "</div>";
     }).join("") : '<p class="fl">No calls saved yet. A BUY or SELL is saved once it has held for 30 seconds while the app is open.</p>';
     return h + "</div>";
   }
@@ -15544,6 +16772,7 @@ brainIndex();
       if (!eg || eg.dir !== (side > 0 ? "BUY" : "SELL")) return;
       var entry = side > 0 ? eg.high : eg.low, stop = side > 0 ? eg.low : eg.high, risk = Math.abs(entry - stop);
       var pp = perf(s) || {};
+      var fd = null;   /* v618: "fd" was never defined here, so every qualifying setup threw a ReferenceError and the Smart Signals calendar never filled */
       out.push({ sym: s, name: r.name || nameOf(s), side: side, price: r.price, perf: Math.round(pf), friday: fd === side ? "agrees" : "no call", agree: agree, rank: pf + (fd === side ? 20 : 0) + agree.length * 5,
         eng: { dir: eg.dir, high: eg.high, low: eg.low }, entry: entry, stop: stop, target: entry + side * 1.5 * risk,
         periods: { day: pp.day, week: pp.week, month: pp.month, m3: pp.m3, hour: window.hourPct ? window.hourPct(s) : null } });
@@ -15808,8 +17037,20 @@ brainIndex();
     if (FINDER.idx >= syms.length) { FINDER.idx = 0; FINDER.cycle++; FINDER.found = 0; }
     var s = syms[FINDER.idx];
     try {
-      saCached(s);
-      if (sigReady(s, 1) || sigReady(s, -1)) { FINDER.found++; smartStrongSweep(); }
+      var fr = saCached(s);
+      /* v616: the finder used to call smartStrongSweep(), which reads SA.last (filled only by the full pass), so a find never left the finder.
+         Now the instrument it just read is stored and sent at once: alert, signals calendar, Telegram and track record. */
+      if (fr) {
+        var fprev = SA.last[s];
+        SA.last[s] = { r: fr, changed: fprev ? fprev.changed : 0 };
+        try { salRecord(fr); } catch (e) {}
+      }
+      var fsd = fr ? saSendOf(fr) : null;
+      if (fsd) {
+        FINDER.found++;
+        var fpl = null; try { fpl = signalPlanOf(s, fsd.side); } catch (e) { fpl = null; }
+        strongFire(s, fsd.side, fsd.label, fpl ? fpl.text : "");
+      }
     } catch (e) { (window.logErr || function () {})("signal finder", e); }
     FINDER.idx++;
     try {
@@ -16081,7 +17322,7 @@ brainIndex();
     var syms = Object.keys(W.quotes || {});
     syms.forEach(function (s) {
       if (!saWatchNear(s)) return;
-      var t = timingRead(s); if (!t || !t.dir) return;
+      var t = timingRead(s); if (!t || !t.dir || t.dir !== "SELL") return;   /* SELL-ONLY */
       var key = s + "|" + t.dir + "|" + t.state + "|" + today;
       if (sent[key]) return;
       sent[key] = today;
