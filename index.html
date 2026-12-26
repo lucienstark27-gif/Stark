@@ -174,6 +174,39 @@ body>aside.controls>.fit>:is(button,.btn),body>aside.controls>.fit>#form>div>:is
 /* fixed column starts, so controls do not jump between columns */
 body>aside.controls>.fit>h2.col-start{break-before:column;margin-top:0}
 @media (min-width:901px) and (orientation:landscape){body>aside.controls>.fit>h2.col-start{break-before:auto}body>aside.controls>.fit>h2.col-wide,body>aside.controls>.fit>#form{break-before:column}}
+/* SAMMY fills the space under the poster: even rows of equal buttons, chat in the middle */
+#sammy-dock .sams-body{display:flex;flex-direction:column;gap:4px}
+#sammy-dock .sams-body>.fit>div:first-child{flex:1;min-height:0;display:flex;flex-direction:column;margin:0!important}
+#sammy-dock .sams-body>.fit>div:first-child>div:has(>button):not(.row):not([hidden]):not(#pic-tools){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px;margin:0!important}
+#sammy-dock .sams-body>.fit>div:first-child>div:has(>button)>[hidden]{display:none!important}
+#sammy-dock .sams-body .chat{flex:1 1 auto;height:auto;min-height:40px;margin:4px 0 0}
+#sammy-dock .sams-body textarea{flex:none}
+#sammy-dock .sams-body .row{flex:none}
+/* ===== every button one size, one line of text, stacked evenly ===== */
+@media (orientation:portrait){body{grid-template-columns:minmax(190px,43%) 1fr}}
+body>aside.controls>.fit .grid,body>aside.controls>.fit .row:has(>button,>.btn){display:flex!important;flex-direction:column;align-items:stretch}
+body>aside.controls>.fit :is(button,.btn),body>aside.controls>.fit>#form>div>:is(button,.btn){display:flex!important;flex:none!important;align-items:center;justify-content:center;width:100%!important;min-width:0!important;height:calc(23px + var(--sp,0px));margin:0!important;padding:0 2px!important;font-size:10px;line-height:1;white-space:nowrap;overflow:hidden}
+body>aside.controls>.fit #form>div:has(>#dup){display:flex;flex-direction:column;gap:calc(3px + var(--gap,0px));margin-top:calc(3px + var(--gap,0px))!important}
+body>aside.controls>.fit>#form>div:has(>#dup)>button{margin:0!important}
+body>aside.controls>.fit :is(select,input:not([type=color]):not([type=range]):not([type=file])){height:calc(23px + var(--sp,0px));padding-block:0!important}
+body>aside.controls>.fit .grid,body>aside.controls>.fit .row:has(>button,>.btn){gap:calc(3px + var(--gap,0px))!important}
+body>aside.controls>.fit>:is(.btn,button),body>aside.controls>.fit>#form>div>button{margin-top:calc(3px + var(--gap,0px))!important}
+#sammy-dock .sams-body :is(button,.btn){display:flex!important;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;height:28px;margin:0!important;padding:0 3px!important;font-size:11px;font-weight:700;line-height:1;white-space:nowrap;overflow:hidden}
+#sammy-dock .sams-body>.fit>div:first-child>div:has(>button):not(.row):not([hidden]):not(#pic-tools),#sammy-dock .sams-body .dock-pair{display:grid!important;grid-template-columns:1fr 1fr;gap:4px}
+#sammy-dock .sams-body .dock-pair{flex:none;margin:0!important}
+#sammy-dock .sams-body .dock-empty{display:none!important}
+/* upright screens: the poster takes exactly the room it needs and SAMMY gets the rest */
+@media (orientation:portrait){
+  body{grid-template-rows:minmax(0,min(60%,81vw)) minmax(0,1fr)}
+}
+/* a big upright view (desktop site on a phone): larger SAMMY buttons and text */
+@media (orientation:portrait) and (min-width:701px){
+  #sammy-dock .sams-body :is(button,.btn){height:52px;font-size:17px}
+  #sammy-dock .sams-body .chat{font-size:18px}
+  #sammy-dock .sams-body textarea{height:64px;font-size:18px}
+  .dock-head{padding:8px 12px;font-size:20px}
+  .dock-head button{font-size:15px;padding:6px 12px}
+}
 #stage.page-copy{width:794px!important;height:1123px!important;max-width:none!important;max-height:none!important;border:0!important;box-shadow:none!important;margin:0!important}
 #stage.page-copy .el.sel{outline:none}
 .page-holder{position:fixed;left:-10000px;top:0;width:794px;height:1123px}
@@ -563,7 +596,7 @@ body:has(#scr-home:not([hidden])) .sams-tap{right:18px;bottom:calc(min(calc(100v
 <main><div id="stage"></div></main>
 
 <aside class="controls">
-  <h1>SAMMY DESIGN ASSISTANT</h1>
+  <h1>DESIGN TOOLS</h1>
   
 
   <h2>Grade</h2>
@@ -578,7 +611,7 @@ body:has(#scr-home:not([hidden])) .sams-tap{right:18px;bottom:calc(min(calc(100v
   <input id="t-accent" type="color">
   <label>Background</label>
   <input id="t-bg" type="color">
-  <div class="row" style="margin-top:6px"><button id="bg-open" class="on">Choose background…</button><button id="bg-clear">No background</button></div>
+  <div class="row" style="margin-top:6px"><button id="bg-open" class="on">Background…</button><button id="bg-clear">No background</button></div>
   <div class="row" style="margin-top:6px"><button id="frame-open">Add frames…</button><button id="frame-clear">No frame</button></div>
   <label>Font</label>
   <select id="t-font"></select>
@@ -611,7 +644,7 @@ body:has(#scr-home:not([hidden])) .sams-tap{right:18px;bottom:calc(min(calc(100v
   <h2>File</h2>
   <button id="save">Save project</button>
   <label class="btn" style="margin:2px 0">Open project<input id="load" type="file" accept="application/json" hidden></label>
-  <button id="print" class="on">Print / Save PDF</button>
+  <button id="print" class="on">Print</button>
 
   
 
@@ -1913,7 +1946,7 @@ async function handTool(label, op) {
  ['Rotate', 'rotate'], ['Flip', 'flip', { direction: 'horizontal' }],
  ['Brighter', 'recolour', { mode: 'brighter' }], ['Darker', 'recolour', { mode: 'darker' }], ['Grey', 'recolour', { mode: 'grey' }],
  ['Remove background', 'removeBackground', {}], ['Original', 'restore'],
- ['Edit picture text'], ['Change words'], ['Add text'], ['Undo'], ['Save PDF'], ['Done']
+ ['Edit picture text'], ['Change words'], ['Done']
 ].forEach(([label, action, args]) => {
   const b = document.createElement('button');
   b.textContent = label; b.type = 'button';
@@ -4322,6 +4355,7 @@ function fillCats() {
   sel.innerHTML = '';
   // My templates lists everything first, so no poster is hidden inside a folder
   if (g === 'mine') sel.add(new Option('All my templates (' + LIBRARY.posters.filter(p => p.group === g).length + ')', '*'));
+  seen.sort((a, b) => (b === 'languages') * 3 + (b === 'time') * 2 + (b === 'sports') - (a === 'languages') * 3 - (a === 'time') * 2 - (a === 'sports'));   // the language folder is listed first
   seen.forEach(c => sel.add(new Option(c === 'mine' ? 'Class basics' : LIBRARY.labels[c] || c, c)));
   fillPosters();
 }
@@ -4668,7 +4702,7 @@ function wrapFit(node) { const w = document.createElement('div'); w.className = 
 const fitTools = wrapFit(toolsAside), fitChat = wrapFit(chatBody);
 function fitOne(box, inner) {
   // a big screen has room to enlarge the controls, a small one shrinks them
-  const top = LAPTOP.matches ? 1.3 : 1;
+  const top = LAPTOP.matches ? 1.3 : window.innerWidth > 700 ? 1.6 : 1.15;
   inner.style.zoom = top;
   if (!box.clientHeight) return;
   const room = box.getBoundingClientRect().bottom - 3;
@@ -4683,20 +4717,21 @@ const startLogo = headings.find(h => h.textContent.trim() === 'School logo');
 startGallery.classList.add('col-start'); startLogo.classList.add('col-wide');
 function spread(box, inner) {
   const nodes = [...inner.querySelectorAll('button,.btn,input,select,textarea,h2,label,.row,.grid,.hint')];
+  nodes.push($('#dup').parentNode);
   nodes.forEach(n => { n.style.removeProperty('--sp'); n.style.removeProperty('--gap'); });
   if (!box.clientHeight) return;
   const room = box.getBoundingClientRect().bottom - 4;
   const starts = LAPTOP.matches ? [startLogo, $('#form')] : [startGallery];
   const cols = [[], ...starts.map(() => [])];
   nodes.forEach(n => cols[starts.filter(m => m === n || (m.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)).length].push(n));
+  // one button height and one gap for both columns, so nothing looks mismatched
   const lowest = col => Math.max(...col.map(n => n.getBoundingClientRect().bottom));
-  const set = v => nodes.forEach(n => n.style.setProperty('--sp', v + 'px'));
-  for (let sp = 0.5; sp <= 8; sp += 0.5) { set(sp); if (cols.some(col => lowest(col) > room)) { set(sp - 0.5); break; } }
-  // then open up the space between every row by the same amount, column by column
-  cols.forEach(col => {
-    const gap = v => col.forEach(n => n.style.setProperty('--gap', v + 'px'));
-    for (let g = 0.5; g <= 40; g += 0.5) { gap(g); if (lowest(col) > room) { gap(g - 0.5); break; } }
-  });
+  const grow = (name, max) => {
+    const set = v => nodes.forEach(n => n.style.setProperty(name, v + 'px'));
+    for (let v = 0.5; v <= max; v += 0.5) { set(v); if (cols.some(col => lowest(col) > room)) { set(v - 0.5); return; } }
+  };
+  grow('--sp', 24);
+  grow('--gap', 24);
 }
 function spreadReset(inner) { inner.querySelectorAll('[style*="--sp"]').forEach(n => n.style.removeProperty('--sp')); }
 function fitScreen() {
@@ -5201,6 +5236,7 @@ function renderTemplates() {
     body.appendChild(title);
     const cats = [];
     LIBRARY.posters.forEach(p => { if (p.group === g.id && !cats.includes(p.category)) cats.push(p.category); });
+    cats.sort((a, b) => (b === 'languages') * 3 + (b === 'time') * 2 + (b === 'sports') - (a === 'languages') * 3 - (a === 'time') * 2 - (a === 'sports'));
     cats.forEach(c => {
       const n = LIBRARY.posters.filter(p => p.group === g.id && p.category === c).length;
       grid.appendChild(folder(LIBRARY.labels[c] || c, n + ' templates', () => { tplCat = c; renderTemplates(); }));
@@ -5555,7 +5591,7 @@ function topicEmoji(p, op) {
     return out;
   };
   window.templateToChart = p => {
-    if (['calendars', 'yearly', 'classroom'].includes(p.category)) return p.els.map(e => ({ id: uid++, ...e }));   // these open as they are
+    if (['calendars', 'yearly', 'classroom', 'languages', 'time', 'sports', 'speak'].includes(p.category)) return p.els.map(e => ({ id: uid++, ...e }));   // these open as they are
     const th = chartTheme({ cat: p.category, ...(WC[p.category] || { name: p.title || 'Chart', bg: '#fffdf7', banner: '#ffd21f', style: 'cute cartoon picture, bright flat colours, white background, no text', items: [] }) });
     if (p.group === 'sunflower') return window.sunflowerChart(p, th);
     if (/^grade[1-5]$/.test(p.group)) return window.gradeMathsChart(p, chartTheme({ cat: p.category, bg: '#fffdf7', banner: BG_HUE[+p.group.slice(5)] || '#ffd21f', ink: '#1f2a44' }));
@@ -5630,6 +5666,14 @@ function topicEmoji(p, op) {
   function makeWall(gid, cat) {
     const label = (LIBRARY.labels && LIBRARY.labels[cat]) || cat;
     if (gid === 'grade1' && WC[cat]) return makeChart(cat);      // Grade 1 picture charts
+    if (cat === 'speak') {   // sentence posters open as they are: the first topic of this grade, switch topic from the Poster library
+      const first = LIBRARY.posters.find(x => x.group === gid && x.category === 'speak');
+      if (!first) return say('ai', 'No sentence posters in that grade.');
+      commit(); chatFile = null;
+      els = first.els.map(e => ({ ...e, id: uid++ })); select(null); render();
+      say('ai', label + ' (' + first.title + ') is open. Pick another topic in Poster library to switch.');
+      return;
+    }
     // Grades 2 to 5: the same six-card picture wall chart as Grade 1, one card per template (first six of the category)
     const pool = LIBRARY.posters.filter(x => x.group === gid && x.category === cat).slice(0, 6);
     if (!pool.length) return say('ai', 'No templates for ' + label + ' in that grade.');
@@ -5757,7 +5801,7 @@ function topicEmoji(p, op) {
   };
   bar.appendChild(drawOne); bar.appendChild(drawAll);
   const viewBtn = document.createElement('button');
-  viewBtn.textContent = '⇄ Original / Wall chart'; viewBtn.style.cssText = 'padding:8px 12px;font-weight:700';
+  viewBtn.textContent = '⇄ Original / Wall chart'; viewBtn.style.cssText = 'padding:8px 12px;font-weight:700'; viewBtn.hidden = true;   // one Wall chart button is enough
   viewBtn.onclick = () => {
     const p = window.tplCurrent;
     if (!p) return say('ai', 'Open a template from the library first.');
@@ -6042,6 +6086,365 @@ function cleanWorkspace(silent) {
 })();
 
 // init
+// ---------- Language charts: English, Afrikaans and isiZulu, the same set in Grades 1 to 5 ----------
+(function addLanguageCharts() {
+  // each line: picture|English|Afrikaans|say it|isiZulu|say it   (capitals show the loud part)
+  const T = {
+    'Greetings': `👋|Hello|Hallo|HUH-loh|Sawubona|sah-woo-BOH-nah
+🏠|Goodbye|Totsiens|TOT-seens|Sala kahle|SAH-lah GAH-shle
+🙏|Please|Asseblief|AH-suh-bleef|Ngiyacela|ngee-yah-CEH-lah (c = tsk)
+🤝|Thank you|Dankie|DUNK-ee|Ngiyabonga|ngee-yah-BOH-ngah
+👍|Yes|Ja|yah|Yebo|YEH-boh
+👎|No|Nee|NEE-uh|Cha|tsk-ah (c click)`,
+    'Numbers 1 to 5': `1️⃣|One|Een|EE-un|Kunye|KOO-nyeh
+2️⃣|Two|Twee|TWEE-uh|Kubili|koo-BEE-lee
+3️⃣|Three|Drie|dree|Kuthathu|koo-TAH-too
+4️⃣|Four|Vier|feer|Kune|KOO-neh
+5️⃣|Five|Vyf|fayf|Kuhlanu|koo-SHLAH-noo`,
+    'Numbers 6 to 10': `6️⃣|Six|Ses|sess|Isithupha|ee-see-TOO-pah
+7️⃣|Seven|Sewe|SEE-uh-vuh|Isikhombisa|ee-see-kom-BEE-sah
+8️⃣|Eight|Agt|ahkht|Isishiyagalombili|ee-see-shee-yah-gah-lom-BEE-lee
+9️⃣|Nine|Nege|NEE-ghuh|Isishiyagalolunye|ee-see-shee-yah-gah-loh-LOO-nyeh
+🔟|Ten|Tien|teen|Ishumi|ee-SHOO-mee`,
+    'Colours': `🔴|Red|Rooi|roy|Bomvu|BOHM-voo
+🟡|Yellow|Geel|gheel|Phuzi|POO-zee
+🟢|Green|Groen|ghroon|Luhlaza|loo-SHLAH-zah
+⚫|Black|Swart|swut|Mnyama|MNYAH-mah
+⚪|White|Wit|vut|Mhlophe|MSHLOH-peh
+🟤|Brown|Bruin|brayn|Nsundu|NSOON-doo`,
+    'Shapes': `⭕|Circle|Sirkel|SUR-kul|Indingiliza|een-dee-ngee-LEE-zah
+🟥|Square|Vierkant|FEER-kunt|Isikwele|ee-see-KWEH-leh
+🔺|Triangle|Driehoek|DREE-hook|Unxantathu|oo-nxahn-TAH-too (x click)
+▬|Rectangle|Reghoek|REKH-hook|Unxande|oo-NXAHN-deh (x click)
+⭐|Star|Ster|stair|Inkanyezi|een-kah-NYEH-zee
+❤️|Heart|Hart|hut|Inhliziyo|een-shlee-ZEE-yoh`,
+    'Days of the week': `📘|Monday|Maandag|MAHN-dukh|uMsombuluko|oom-som-boo-LOO-koh
+📗|Tuesday|Dinsdag|DUNS-dukh|uLwesibili|oo-lweh-see-BEE-lee
+📙|Wednesday|Woensdag|VOONS-dukh|uLwesithathu|oo-lweh-see-TAH-too
+📕|Thursday|Donderdag|DON-der-dukh|uLwesine|oo-lweh-SEE-neh
+🎉|Friday|Vrydag|FRAY-dukh|uLwesihlanu|oo-lweh-see-SHLAH-noo
+⚽|Saturday|Saterdag|SAH-ter-dukh|uMgqibelo|oom-gqee-BEH-loh (q click)
+☀️|Sunday|Sondag|SON-dukh|iSonto|ee-SOHN-toh`,
+    'Months January to June': `🌞|January|Januarie|yun-oo-AH-ree|uMasingane|oo-mah-see-NGAH-neh
+💝|February|Februarie|feb-roo-AH-ree|uNhlolanja|oon-shloh-LAHN-jah
+🍂|March|Maart|mahrt|uNdasa|oon-DAH-sah
+🌰|April|April|ah-PRIL|uMbasa|oom-BAH-sah
+🍁|May|Mei|may|uNhlaba|oon-SHLAH-bah
+❄️|June|Junie|YOO-nee|uNhlangulana|oon-shlah-ngoo-LAH-nah`,
+    'Months July to December': `🧣|July|Julie|YOO-lee|uNtulikazi|oon-too-lee-KAH-zee
+💨|August|Augustus|ow-GHUS-tus|uNcwaba|oon-CWAH-bah (c = tsk)
+🌷|September|September|sep-TEM-ber|uMandulo|oo-mahn-DOO-loh
+🌸|October|Oktober|ok-TOH-ber|uMfumfu|oom-FOOM-foo
+🌳|November|November|noh-FEM-ber|uLwezi|oo-LWEH-zee
+🎄|December|Desember|deh-SEM-ber|uZibandlela|oo-zee-bahn-DLEH-lah`,
+    'Seasons': `🌷|Spring|Lente|LEN-tuh|Intwasahlobo|een-twah-sah-SHLOH-boh
+☀️|Summer|Somer|SOH-mer|Ihlobo|ee-SHLOH-boh
+🍂|Autumn|Herfs|hairfs|Ikwindla|ee-KWEEN-dlah
+🧥|Winter|Winter|VUN-ter|Ubusika|oo-boo-SEE-kah`,
+    'Weather': `☀️|Sun|Son|son|Ilanga|ee-LAH-ngah
+🌧️|Rain|Reën|REE-un|Imvula|eem-VOO-lah
+💨|Wind|Wind|vunt|Umoya|oo-MOH-yah
+☁️|Cloud|Wolk|volk|Ifu|EE-foo
+🥵|Hot|Warm|vurm|Kuyashisa|koo-yah-SHEE-sah
+🥶|Cold|Koud|koht|Kuyabanda|koo-yah-BAHN-dah`,
+    'Body parts': `🙂|Head|Kop|kop|Ikhanda|ee-KAHN-dah
+👁️|Eye|Oog|OO-ukh|Iso|EE-soh
+👂|Ear|Oor|OO-ur|Indlebe|een-DLEH-beh
+👃|Nose|Neus|NEE-us|Ikhala|ee-KAH-lah
+👄|Mouth|Mond|mont|Umlomo|oom-LOH-moh
+✋|Hand|Hand|hunt|Isandla|ee-SAHN-dlah`,
+    'Family': `👩|Mother|Ma|mah|Umama|oo-MAH-mah
+👨|Father|Pa|pah|Ubaba|oo-BAH-bah
+👧|Sister|Suster|SUS-ter|Udadewethu|oo-dah-deh-WEH-too
+👦|Brother|Broer|broor|Umfowethu|oom-foh-WEH-too
+👵|Grandmother|Ouma|OH-mah|Ugogo|oo-GOH-goh
+👴|Grandfather|Oupa|OH-pah|Umkhulu|oom-KOO-loo`,
+    'Classroom rules': `👂|Listen|Luister|LAY-ster|Lalela|lah-LEH-lah
+🪑|Sit down|Sit|sut|Hlala phansi|SHLAH-lah PAHN-see
+✋|Raise your hand|Steek jou hand op|STEE-uk yoh hunt op|Phakamisa isandla|pah-kah-MEE-sah ee-SAHN-dlah
+🤫|Be quiet|Bly stil|blay stul|Thula|TOO-lah
+🤝|Share|Deel|DEE-ul|Yabelana|yah-beh-LAH-nah
+💛|Be kind|Wees gaaf|VEE-us ghahf|Yiba nomusa|YEE-bah noh-MOO-sah`,
+    'Animals': `🦁|Lion|Leeu|LEE-oo|Ibhubesi|ee-boo-BEH-see
+🐘|Elephant|Olifant|OO-lee-funt|Indlovu|een-DLOH-voo
+🦒|Giraffe|Kameelperd|kuh-MEEL-pairt|Indlulamithi|een-dloo-lah-MEE-tee
+🐒|Monkey|Aap|ahp|Inkawu|een-KAH-woo
+🦓|Zebra|Sebra|SEE-brah|Idube|ee-DOO-beh
+🐍|Snake|Slang|slung|Inyoka|ee-NYOH-kah`,
+    'Farm animals': `🐄|Cow|Koei|kooey|Inkomo|een-KOH-moh
+🐑|Sheep|Skaap|skahp|Imvu|EEM-voo
+🐐|Goat|Bok|bok|Imbuzi|eem-BOO-zee
+🐖|Pig|Vark|furk|Ingulube|een-goo-LOO-beh
+🐔|Chicken|Hoender|HOON-der|Inkukhu|een-KOO-koo
+🐎|Horse|Perd|pairt|Ihhashi|ee-HAH-shee`,
+    'Animals in the sea': `🐟|Fish|Vis|fuss|Inhlanzi|een-SHLAHN-zee
+🦈|Shark|Haai|high|Ushaka|oo-SHAH-kah
+🐋|Whale|Walvis|VUL-fuss|Umkhomo|oom-KOH-moh
+🐬|Dolphin|Dolfyn|dol-FAYN|Ihlengethwa|ee-shleh-NGEH-twah
+🐢|Turtle|Skilpad|SKUL-put|Ufudu|oo-FOO-doo
+🦀|Crab|Krap|krup|Inkalankala|een-kah-lahn-KAH-lah`,
+    'Ways to travel': `🚗|Car|Kar|kur|Imoto|ee-MOH-toh
+🚌|Bus|Bus|bus|Ibhasi|ee-BAH-see
+🚕|Taxi|Taxi|TUK-see|Itekisi|ee-teh-KEE-see
+🚆|Train|Trein|trayn|Isitimela|ee-see-tee-MEH-lah
+🚲|Bicycle|Fiets|feets|Ibhayisikili|ee-bah-yee-see-KEE-lee
+✈️|Aeroplane|Vliegtuig|FLEEGH-taygh|Indiza|een-DEE-zah`,
+    'Healthy food': `🍎|Apple|Appel|UH-pul|I-apula|ee-ah-POO-lah
+🍌|Banana|Piesang|PEE-sung|Ubhanana|oo-bah-NAH-nah
+🍞|Bread|Brood|BROH-ut|Isinkwa|ee-SEEN-kwah
+🥛|Milk|Melk|melk|Ubisi|oo-BEE-see
+🥚|Egg|Eier|AY-er|Iqanda|ee-QAHN-dah (q click)
+💧|Water|Water|VAH-ter|Amanzi|ah-MAHN-zee`
+  };
+  const INK = { en: '#1e5aa8', af: '#b04a0f', zu: '#236b2a' };
+  const base = [];
+  Object.entries(T).forEach(([topic, lines]) => {
+    const rows = lines.split('\n').map(l => l.split('|'));
+    const els = [], add = o => els.push(o);
+    const text = (t, x, y, w, h, size, color, more) => add({ type: 'text', text: t, x, y, w, h, size, font: 'theme', color, weight: 700, align: 'center', ...more });
+    // size that lets the longest word stay on one line inside its column
+    const fit = (t, most, w) => +Math.min(most, w / (t.length * 0.6)).toFixed(2);
+    add({ type: 'shape', x: 0, y: 0, w: 100, h: 100, fill: '#fffdf7' });
+    add({ type: 'shape', x: 4, y: 4, w: 92, h: 9, fill: '#ffd21f', radius: 60 });
+    text(topic.toUpperCase(), 4, 5, 92, 7, fit(topic, 6, 86), '#1f2a44', { weight: 900 });
+    [['English', 16, INK.en], ['Afrikaans', 42.5, INK.af], ['isiZulu', 69, INK.zu]].forEach(([name, x, c]) => {
+      add({ type: 'shape', x, y: 14.5, w: 26, h: 4.6, fill: c, radius: 8 });
+      text(name, x, 14.8, 26, 4, 3.2, '#ffffff', { weight: 900 });
+    });
+    const gap = Math.min(12.6, 72 / rows.length);
+    rows.forEach(([pic, en, af, sayAf, zu, sayZu], i) => {
+      const y = 20.3 + i * gap, h = gap - 1;
+      add({ type: 'shape', x: 3, y, w: 94, h, fill: '#ffffff', radius: 10 });
+      text(pic, 3.5, y, 12, h, Math.min(8, h * 0.8), '#1f2a44', { weight: 400 });
+      text(en, 16, y, 26, h, fit(en, 3.8, 25), INK.en, { weight: 900 });
+      [[af, sayAf, 42.5, INK.af], [zu, sayZu, 69, INK.zu]].forEach(([word, say, x, c]) => {
+        text(word, x, y + h * 0.04, 26, h * 0.5, fit(word, 3.6, 25), c, { weight: 900 });
+        text(say, x, y + h * 0.54, 26, h * 0.42, Math.max(1.7, fit(say, 2.1, 26)), '#555555', { weight: 400 });
+      });
+    });
+    text('Say it: the CAPITAL part is said louder.', 4, 94.5, 62, 3, 2.1, '#555555', { weight: 400, align: 'left' });
+    text('', 18, 0.6, 64, 3, 2.8, '#1f2a44', { schoolName: true, weight: 900 });
+    base.push({ topic, els });
+  });
+  LIBRARY.labels.languages = 'Languages: English, Afrikaans, isiZulu';
+  for (let g = 1; g <= 5; g++) {
+    const group = 'grade' + g;
+    base.forEach((c, i) => LIBRARY.posters.push({ id: group + '-languages-' + i, group, category: 'languages', title: c.topic + ' · 3 languages', els: c.els.map(e => ({ ...e })) }));
+    const entry = LIBRARY.groups.find(x => x.id === group);
+    const mine = LIBRARY.posters.filter(p => p.group === group);
+    entry.label = 'Grade ' + g + ' (' + new Set(mine.map(p => p.category)).size + ' categories, ' + mine.length + ' templates)';
+  }
+})();
+
+// ---------- Telling the time: the same charts in Grades 1 to 5, with drawn clocks and sky pictures ----------
+(function addTimeCharts() {
+  const uri = (vb, body) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${vb.split(' ')[2] * 4}" height="${vb.split(' ')[3] * 4}" viewBox="${vb}">${body}</svg>`);
+  const RED = '#d32f2f', BLUE = '#1e5aa8', INK = '#1f2a44';
+  const at = (deg, r) => [50 + r * Math.sin(deg * Math.PI / 180), 50 - r * Math.cos(deg * Math.PI / 180)];
+  // analogue clock: short red hour hand, long blue minute hand
+  const clock = (h, m, minutes) => {
+    let b = `<circle cx="50" cy="50" r="48" fill="#fff" stroke="${INK}" stroke-width="3"/>`;
+    for (let i = 0; i < 60; i++) { const [x1, y1] = at(i * 6, 45), [x2, y2] = at(i * 6, i % 5 ? 43 : 41); b += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${INK}" stroke-width="${i % 5 ? 0.6 : 1.4}"/>`; }
+    for (let n = 1; n <= 12; n++) { const [x, y] = at(n * 30, minutes ? 34 : 33); b += `<text x="${x}" y="${y + 3.4}" font-family="Arial" font-size="9.5" font-weight="bold" text-anchor="middle" fill="${INK}">${n}</text>`; }
+    const [hx, hy] = at((h % 12) * 30 + m / 2, 21), [mx, my] = at(m * 6, minutes ? 27 : 37);
+    b += `<line x1="50" y1="50" x2="${hx}" y2="${hy}" stroke="${RED}" stroke-width="5" stroke-linecap="round"/><line x1="50" y1="50" x2="${mx}" y2="${my}" stroke="${BLUE}" stroke-width="3" stroke-linecap="round"/><circle cx="50" cy="50" r="3.4" fill="${INK}"/>`;
+    return uri('0 0 100 100', b);
+  };
+  const digital = (time, tag) => uri('0 0 100 50', `<rect x="1" y="1" width="98" height="48" rx="9" fill="#222" stroke="#888" stroke-width="2"/><text x="${tag ? 39 : 50}" y="36" font-family="Courier New,monospace" font-size="${tag ? 21 : 28}" font-weight="bold" text-anchor="middle" fill="#7CFF6B">${time}</text>` + (tag ? `<text x="85" y="35" font-family="Arial" font-size="13" font-weight="bold" text-anchor="middle" fill="#ffd21f">${tag}</text>` : ''));
+  // little sky pictures for each part of the day
+  const sun = (x, y, r) => [...Array(10)].map((_, i) => `<line x1="${x}" y1="${y - r - 3}" x2="${x}" y2="${y - r - 9}" stroke="#ff9800" stroke-width="3" stroke-linecap="round" transform="rotate(${i * 36} ${x} ${y})"/>`).join('') + `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffc400"/>`;
+  const moon = (x, y, sky) => `<circle cx="${x}" cy="${y}" r="13" fill="#fff3b0"/><circle cx="${x + 7}" cy="${y - 4}" r="11" fill="${sky}"/>`;
+  const stars = [[14, 14], [34, 30], [52, 10], [86, 40], [22, 44], [94, 14], [66, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#fff"/>`).join('');
+  const sky = (colour, body, ground) => uri('0 0 100 70', `<rect width="100" height="70" rx="8" fill="${colour}"/>${body}<path d="M0 58q25-10 50 0t50 0v4q0 8-8 8H8q-8 0-8-8z" fill="${ground || '#4caf50'}"/>`);
+  const SKY = {
+    morning: sky('#aee1ff', sun(28, 52, 13) + '<path d="M62 20q6-8 12 0q10-2 10 7H56q0-8 6-7z" fill="#fff"/>'),
+    noon: sky('#4fc3f7', sun(50, 24, 13)),
+    afternoon: sky('#81d4fa', sun(74, 34, 12) + '<path d="M20 24q6-8 12 0q10-2 10 7H14q0-8 6-7z" fill="#fff"/>'),
+    evening: sky('#ff8a65', sun(50, 58, 15), '#33691e'),
+    night: sky('#283593', stars + moon(70, 22, '#283593'), '#1b3a1b'),
+    midnight: sky('#0d1440', stars + moon(50, 26, '#0d1440'), '#0b220b')
+  };
+
+  const charts = [];
+  function chart(title, draw) {
+    const els = [], add = o => els.push(o);
+    const text = (t, x, y, w, h, size, color, more) => add({ type: 'text', text: t, x, y, w, h, size, font: 'theme', color: color || INK, weight: 700, align: 'center', ...more });
+    const pic = (src, x, y, w, h) => add({ type: 'image', x, y, w, h, src });
+    const card = (x, y, w, h, fill) => add({ type: 'shape', x, y, w, h, fill: fill || '#ffffff', radius: 14 });
+    add({ type: 'shape', x: 0, y: 0, w: 100, h: 100, fill: '#eef7ff' });
+    add({ type: 'shape', x: 4, y: 4.5, w: 92, h: 9, fill: '#ffd21f', radius: 60 });
+    text(title.toUpperCase(), 4, 5.5, 92, 7, Math.min(6, 140 / title.length), INK, { weight: 900 });
+    draw({ text, pic, card });
+    text('', 18, 0.7, 64, 3, 2.8, INK, { schoolName: true, weight: 900 });
+    charts.push({ title, els });
+  }
+
+  chart('The analogue clock', ({ text, pic, card }) => {
+    card(4, 16, 92, 52); pic(clock(3, 0), 17, 17.5, 66, 49);
+    card(4, 70, 44, 14, '#ffe3e3'); text('Short red hand', 5, 71, 42, 5, 3.6, RED, { weight: 900 }); text('The HOUR hand', 5, 77, 42, 5, 3.4);
+    card(52, 70, 44, 14, '#e1ecff'); text('Long blue hand', 53, 71, 42, 5, 3.6, BLUE, { weight: 900 }); text('The MINUTE hand', 53, 77, 42, 5, 3.4);
+    card(4, 86, 92, 7); text('This clock shows 3 o’clock.', 5, 87, 90, 5, 3.8);
+  });
+  chart('The digital clock', ({ text, pic, card }) => {
+    card(4, 16, 92, 34); pic(digital('07:30'), 12, 18, 76, 30);
+    card(4, 52, 44, 13, '#ffe3e3'); text('07', 5, 53, 42, 6, 6, RED, { weight: 900 }); text('The hours', 5, 59.5, 42, 4, 3.4);
+    card(52, 52, 44, 13, '#e1ecff'); text('30', 53, 53, 42, 6, 6, BLUE, { weight: 900 }); text('The minutes', 53, 59.5, 42, 4, 3.4);
+    card(4, 67, 92, 26); text('Same time, two clocks', 5, 68, 90, 4, 3.6, INK, { weight: 900 });
+    pic(clock(7, 30), 12, 73, 28, 19); text('=', 43, 79, 12, 8, 8); pic(digital('07:30'), 57, 75, 35, 15);
+  });
+  const set = (title, rows) => chart(title, ({ text, pic, card }) => {
+    rows.forEach(([name, h, m, how], i) => {
+      const x = 4 + (i % 2) * 47, y = 16 + Math.floor(i / 2) * 39;
+      card(x, y, 45, 37); text(name, x + 1, y + 1, 43, 5, 3.8, INK, { weight: 900 });
+      pic(clock(h, m), x + 7, y + 6.5, 31, 21);
+      pic(digital(String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0')), x + 10, y + 27.5, 25, 5.5);
+      text(how, x + 1, y + 33, 43, 3.5, 2.5);
+    });
+  });
+  set('Telling the time', [['3 o’clock', 3, 0, 'Long hand on 12'], ['Half past 3', 3, 30, 'Long hand on 6'], ['Quarter past 3', 3, 15, 'Long hand on 3'], ['Quarter to 4', 3, 45, 'Long hand on 9']]);
+  set('O’clock practice', [['1 o’clock', 1, 0, 'Short hand on 1'], ['5 o’clock', 5, 0, 'Short hand on 5'], ['8 o’clock', 8, 0, 'Short hand on 8'], ['11 o’clock', 11, 0, 'Short hand on 11']]);
+  chart('Counting minutes in fives', ({ text, pic, card }) => {
+    card(4, 16, 92, 46); pic(clock(10, 10, true), 20, 17.5, 60, 43);
+    [['1', '5'], ['2', '10'], ['3', '15'], ['4', '20'], ['5', '25'], ['6', '30'], ['7', '35'], ['8', '40'], ['9', '45'], ['10', '50'], ['11', '55'], ['12', '00']].forEach(([n, mins], i) => {
+      const x = 4 + (i % 4) * 23.3, y = 64 + Math.floor(i / 4) * 9;
+      card(x, y, 22, 8); text('On ' + n, x, y + 0.5, 22, 3, 2.4); text(mins + ' min', x, y + 3.8, 22, 3.6, 3.2, BLUE, { weight: 900 });
+    });
+  });
+  chart('AM and PM', ({ text, pic, card }) => {
+    [['AM', 'Before noon', 'From midnight until just before noon', SKY.morning, '07:00', 'I eat breakfast at 7 am.', '#fff3c4'],
+     ['PM', 'After noon', 'From noon until just before midnight', SKY.night, '07:00', 'I get ready for bed at 7 pm.', '#dfe3ff']].forEach(([tag, big, range, art, t, say, fill], i) => {
+      const y = 16 + i * 39;
+      card(4, y, 92, 37, fill);
+      text(tag, 6, y + 2, 34, 11, 11, i ? '#283593' : '#e65100', { weight: 900 });
+      text(big, 6, y + 13, 34, 5, 3.8, INK, { weight: 900 });
+      pic(art, 44, y + 2, 50, 21);
+      pic(digital(t, tag.toLowerCase()), 8, y + 20, 30, 10);
+      text(range, 40, y + 24, 54, 5, 2.6);
+      text(say, 6, y + 31, 88, 5, 3.4, INK, { weight: 900 });
+    });
+    text('The letters come from Latin: AM is ante meridiem, PM is post meridiem.', 4, 94.3, 62, 4, 1.9, INK, { weight: 400 });
+  });
+  chart('Parts of the day', ({ text, pic, card }) => {
+    [['Morning', SKY.morning, 'About 5 am to 12 noon', 'The sun comes up'], ['Noon', SKY.noon, '12:00 pm', 'The middle of the day'],
+     ['Afternoon', SKY.afternoon, '12 noon to about 5 pm', 'After noon'], ['Evening', SKY.evening, 'About 5 pm to 9 pm', 'The sun goes down'],
+     ['Night', SKY.night, 'About 9 pm to 5 am', 'It is dark, we sleep'], ['Midnight', SKY.midnight, '12:00 am', 'The middle of the night']].forEach(([name, art, when, what], i) => {
+      const x = 4 + (i % 2) * 47, y = 15.5 + Math.floor(i / 2) * 26;
+      card(x, y, 45, 25); pic(art, x + 5, y + 1, 35, 14);
+      text(name, x + 1, y + 15, 43, 4, 3.8, INK, { weight: 900 });
+      text(when, x + 1, y + 19, 43, 2.8, 2.6, BLUE);
+      text(what, x + 1, y + 21.8, 43, 2.8, 2.4, INK, { weight: 400 });
+    });
+  });
+  chart('Noon and midnight', ({ text, pic, card }) => {
+    [['Noon', SKY.noon, '12:00', 'pm', 'The middle of the DAY. We eat lunch.', '#fff3c4'],
+     ['Midnight', SKY.midnight, '12:00', 'am', 'The middle of the NIGHT. A new day starts.', '#dfe3ff']].forEach(([name, art, t, tag, say, fill], i) => {
+      const y = 16 + i * 39;
+      card(4, y, 92, 37, fill); text(name, 6, y + 1, 88, 6, 5.5, INK, { weight: 900 });
+      pic(clock(12, 0), 7, y + 8, 27, 19); pic(art, 37, y + 8, 30, 19); pic(digital(t, tag), 69, y + 13, 24, 9);
+      text(say, 6, y + 30, 88, 5, 3.2);
+    });
+  });
+  chart('My day', ({ text, pic, card }) => {
+    [['I wake up', 6, 0, 'am', 'Morning'], ['School starts', 8, 0, 'am', 'Morning'], ['I eat lunch', 1, 0, 'pm', 'Afternoon'], ['I play', 3, 0, 'pm', 'Afternoon'], ['I eat supper', 6, 0, 'pm', 'Evening'], ['I go to sleep', 8, 0, 'pm', 'Evening']].forEach(([what, h, m, tag, part], i) => {
+      const y = 15.5 + i * 13;
+      card(4, y, 92, 12); pic(clock(h, m), 6, y + 0.8, 15, 10.4);
+      text(what, 23, y + 1.5, 40, 5, 3.8, INK, { weight: 900, align: 'left' });
+      text(part, 23, y + 6.5, 40, 4, 2.8, BLUE, { align: 'left' });
+      pic(digital(h + ':00', tag), 67, y + 2, 26, 8);
+    });
+  });
+
+  LIBRARY.labels.time = 'Telling the time';
+  for (let g = 1; g <= 5; g++) {
+    const group = 'grade' + g;
+    charts.forEach((c, i) => LIBRARY.posters.push({ id: group + '-time-' + i, group, category: 'time', title: c.title, els: c.els.map(e => ({ ...e })) }));
+    const mine = LIBRARY.posters.filter(p => p.group === group);
+    LIBRARY.groups.find(x => x.id === group).label = 'Grade ' + g + ' (' + new Set(mine.map(p => p.category)).size + ' categories, ' + mine.length + ' templates)';
+  }
+})();
+
+// ---------- Sports: the same charts in Grades 1 to 5 ----------
+(function addSportCharts() {
+  const INK = '#1f2a44', BLUE = '#1e5aa8';
+  const netball = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100"><rect x="68" y="20" width="5" height="76" rx="2" fill="#777"/><ellipse cx="58" cy="24" rx="17" ry="5" fill="none" stroke="#e65100" stroke-width="4"/><path d="M42 26l7 20h18l8-20M50 27l5 19M62 28l-2 18M45 35h27" fill="none" stroke="#999" stroke-width="1.5"/><circle cx="28" cy="58" r="21" fill="#fff" stroke="#1f2a44" stroke-width="3"/><path d="M8 52q20 14 40 0M14 74q4-20 0-32M42 74q-6-20 0-32" fill="none" stroke="#1e5aa8" stroke-width="2.5"/></svg>');
+  const FILLS = ['#ffe3e3', '#e1ecff', '#e3f6e0', '#fff3c4', '#f1e4ff', '#dcf5f5'];
+  const charts = [];
+  function chart(title, rows) {
+    const els = [], add = o => els.push(o);
+    const text = (t, x, y, w, h, size, color, more) => add({ type: 'text', text: t, x, y, w, h, size, font: 'theme', color: color || INK, weight: 700, align: 'center', ...more });
+    add({ type: 'shape', x: 0, y: 0, w: 100, h: 100, fill: '#eef7ff' });
+    add({ type: 'shape', x: 4, y: 4.5, w: 92, h: 9, fill: '#ffd21f', radius: 60 });
+    text(title.toUpperCase(), 4, 5.5, 92, 7, Math.min(6, 140 / title.length), INK, { weight: 900 });
+    rows.forEach(([pic, name, line], i) => {
+      const x = 4 + (i % 2) * 47, y = 16 + Math.floor(i / 2) * 26;
+      add({ type: 'shape', x, y, w: 45, h: 25, fill: FILLS[i], radius: 14 });
+      if (pic === 'netball') add({ type: 'image', x: x + 10, y: y + 1, w: 25, h: 14, src: netball });
+      else text(pic, x + 1, y + 2, 43, 13, 15);
+      text(name, x + 1, y + 15.5, 43, 4, 4, INK, { weight: 900 });
+      text(line, x + 1, y + 20.5, 43, 3.5, 2.6, BLUE);
+    });
+    text('', 18, 0.7, 64, 3, 2.8, INK, { schoolName: true, weight: 900 });
+    charts.push({ title, els });
+  }
+  chart('Team sports', [['⚽', 'Soccer', '11 players in a team'], ['netball', 'Netball', '7 players in a team'], ['🏉', 'Rugby', '15 players in a team'], ['🏏', 'Cricket', '11 players in a team'], ['🏑', 'Hockey', '11 players in a team'], ['🏀', 'Basketball', '5 players in a team']]);
+  chart('Athletics', [['🏃', 'Running', 'Run as fast as you can'], ['🏃‍♀️🏃', 'Relay', 'Pass the baton to your team'], ['🚧', 'Hurdles', 'Run and jump over'], ['🦘', 'Long jump', 'Jump as far as you can'], ['🤸', 'High jump', 'Jump over the bar'], ['🥏', 'Discus', 'Throw it far']]);
+  chart('Water sports', [['🏊', 'Swimming', 'Kick and use your arms'], ['🤽', 'Water polo', 'A ball game in a pool'], ['🏄', 'Surfing', 'Ride the waves on a board'], ['🚣', 'Rowing', 'Use oars to move a boat'], ['🛶', 'Canoeing', 'Use a paddle'], ['⛵', 'Sailing', 'The wind moves the boat']]);
+  chart('Bat and racket sports', [['🎾', 'Tennis', 'Racket and ball'], ['🏸', 'Badminton', 'Racket and shuttlecock'], ['🏓', 'Table tennis', 'Bat and small ball'], ['🏏', 'Cricket', 'Bat, ball and wickets'], ['⚾', 'Baseball', 'Bat, ball and bases'], ['🏑', 'Hockey', 'Stick and ball']]);
+  chart('More sports', [['🤸', 'Gymnastics', 'Balance, bend and tumble'], ['🚴', 'Cycling', 'Ride a bicycle'], ['🥋', 'Karate', 'Kicks and blocks with control'], ['⛳', 'Golf', 'Hit the ball into the hole'], ['♟️', 'Chess', 'A thinking sport'], ['💃', 'Dancing', 'Move to the music']]);
+  chart('Sports equipment', [['⚽', 'Ball', 'For soccer'], ['🥅', 'Goal net', 'For scoring goals'], ['🏏', 'Bat', 'For cricket'], ['🎾', 'Racket', 'For tennis'], ['🥽', 'Goggles', 'For swimming'], ['👟', 'Takkies', 'For running']]);
+  chart('Be a good sport', [['🤝', 'Shake hands', 'Before and after the game'], ['📏', 'Follow the rules', 'Play fairly'], ['🔁', 'Take turns', 'Let everyone play'], ['👏', 'Cheer others', 'Say “Well done!”'], ['👂', 'Listen', 'Hear your coach'], ['😊', 'Win or lose', 'Be kind and try again']]);
+  chart('Healthy and safe', [['🙆', 'Warm up', 'Stretch before you play'], ['💧', 'Drink water', 'Before, during and after'], ['🧴', 'Sunscreen', 'Protect your skin'], ['🧢', 'Wear a hat', 'Stay out of harsh sun'], ['⛑️', 'Safety gear', 'Helmet and pads'], ['🛌', 'Rest', 'Your body needs sleep']]);
+
+  LIBRARY.labels.sports = 'Sports';
+  for (let g = 1; g <= 5; g++) {
+    const group = 'grade' + g;
+    charts.forEach((c, i) => LIBRARY.posters.push({ id: group + '-sports-' + i, group, category: 'sports', title: c.title, els: c.els.map(e => ({ ...e })) }));
+    const mine = LIBRARY.posters.filter(p => p.group === group);
+    LIBRARY.groups.find(x => x.id === group).label = 'Grade ' + g + ' (' + new Set(mine.map(p => p.category)).size + ' categories, ' + mine.length + ' templates)';
+  }
+})();
+
+
+// ---------- Learn to speak the language: sentences in English, Afrikaans and isiZulu, written for each grade ----------
+(function addSpeakSentences() {
+  const SETS = {"basic": [["Greetings and manners", ["Good morning, how are you?|Goeie môre, hoe gaan dit?|GOO-yuh MOH-ruh, hoo khahn dit|Sawubona, unjani?|sah-woo-BOH-nah, oon-JAH-nee", "Thank you very much.|Baie dankie.|BUY-uh DUNG-kee|Ngiyabonga kakhulu.|ngee-yah-BOHN-gah kah-KOO-loo", "Please, may I have some water?|Mag ek asseblief water kry?|makh ek ah-seh-BLEEF VAH-ter kry|Ngicela amanzi.|ngee-TSEH-lah ah-MAHN-zee", "Excuse me, I am sorry.|Verskoon my, ek is jammer.|fer-SKOON may, ek is YAH-mer|Uxolo, ngiyaxolisa.|oo-KSOH-loh, ngee-yah-ksoh-LEE-sah", "Yes, no, and goodbye.|Ja, nee, en totsiens.|yah, nay, en TOOT-seens|Yebo, cha, sala kahle.|YEH-boh, chah, SAH-lah KAH-hleh"]], ["Colours", ["What colour is your bag?|Watter kleur is jou sak?|VAH-ter kluhr is yoh sak|Isikhwama sakho sinombala muni?|ee-see-KWAH-mah SAH-koh see-noh-MBAH-lah MOO-nee", "My shirt is red.|My hemp is rooi.|may hemp is roy|Ihembe lami libomvu.|ee-HEM-beh LAH-mee lee-BOHM-voo", "The grass is green.|Die gras is groen.|dee khrahs is khroon|Utshani buluhlaza.|oo-TSHAH-nee boo-loo-HLAH-zah", "I like yellow.|Ek hou van geel.|ek how fahn khayl|Ngithanda okuphuzi.|ngee-TAHN-dah oh-koo-POO-zee", "Can you find something black?|Kan jy iets swart kry?|kahn yuh eets swahrt kray|Ungathola okuthile okumnyama?|oon-gah-TOH-lah oh-koo-TEE-leh oh-koo-MNYAH-mah"]], ["Numbers and counting", ["How many are there?|Hoeveel is daar?|HOO-fayl is dahr|Kukhona bangaki?|koo-KOH-nah bahn-gah-KEE", "I can count to ten.|Ek kan tel tot tien.|ek kahn tel toht teen|Ngingabala kuze kube ishumi.|ngee-ngah-BAH-lah koo-zeh koo-beh ee-SHOO-mee", "There are three ducks.|Daar is drie eende.|dahr is dree AY-n-deh|Kukhona amadada amathathu.|koo-KOH-nah ah-mah-DAH-dah ah-mah-TAH-thoo", "Give me two pencils.|Gee my twee potlode.|khay may tvay pot-LOH-duh|Ngiphe amapensela amabili.|ngee-PEH ah-mah-pen-SEH-lah ah-mah-BEE-lee", "Let's count together.|Kom ons tel saam.|kom ons tel sahm|Asibale ndawonye.|ah-see-BAH-leh ndah-WOHN-yeh"]], ["Shapes", ["This is a circle.|Dit is 'n sirkel.|dit is uhn SEER-kul|Lo yisangqa.|loh yee-SAHN-gah", "The square has four sides.|Die vierkant het vier sye.|dee feer-KANT het feer say|Isikwele sinezinhlangothi ezine.|ee-see-KWEH-leh see-neh-zeen-hlahn-GOH-tee eh-zee-neh", "A triangle has three sides.|'n Driehoek het drie sye.|uhn DREE-hook het dree say|Unxantathu unezinhlangothi ezintathu.|oon-xahn-TAH-thoo oo-neh-zeen-hlahn-GOH-tee eh-zeen-TAH-thoo", "Can you draw a star?|Kan jy 'n ster teken?|kahn yuh uhn stair TAY-kun|Ungadweba inkanyezi?|oon-gah-DWEH-bah een-kah-NYEH-zee", "Put the blocks in the box.|Sit die blokkies in die boks.|sit dee BLOK-kees in dee boks|Faka amabhulokhi ebhokisini.|fah-kah ah-mah-boo-LOH-khee eh-boh-kee-SEE-nee"]], ["Alphabet", ["What is your name?|Wat is jou naam?|vaht is yoh nahm|Ubizwa ngubani?|oo-bee-ZWAH ngoo-BAH-nee", "I can say the alphabet.|Ek kan die alfabet opsê.|ek kahn dee ahl-fah-BET op-SEH|Ngingasho i-alfabhethi.|ngee-ngah-SHOH ee-ahl-fah-BEH-tee", "Write the letter B.|Skryf die letter B.|skrayf dee LEH-ter bay|Bhala uhlamvu u-B.|BAH-lah oo-hlahm-voo oo-BEE", "Read the word out loud.|Lees die woord hardop.|lays dee voort HAHR-dop|Funda igama ngelizwi eliphezulu.|foon-dah ee-GAH-mah ngeh-lee-ZWEE eh-lee-peh-ZOO-loo", "Say the letters with me.|Sê die letters saam met my.|seh dee LEH-ters sahm met may|Phinda uhlamvu nami.|PEEN-dah oo-hlahm-voo nah-mee"]], ["Days of the week", ["Today is Monday.|Vandag is Maandag.|FAHN-dakh is MAHN-dakh|Namuhla ngu-Mvulo.|nah-MOO-hlah ngoo-MVOO-loh", "Tomorrow is Tuesday.|Môre is Dinsdag.|MOH-ruh is DINS-dakh|Kusasa ngu-Lwesibili.|koo-SAH-sah ngoo-hwess-ee-BEE-lee", "We go to school on Wednesday.|Ons gaan Woensdag skool toe.|ons khahn VOONS-dakh skool too|Sizoya esikoleni ngoLwesithathu.|see-ZOH-yah eh-see-koh-LEH-nee ngoh-hwess-ee-TAH-thoo", "Saturday and Sunday are my favourite days.|Saterdag en Sondag is my gunsteling-dae.|SAH-ter-dakh en SON-dakh|UMgqibelo nesonto yizinsuku ezithandwa kakhulu.|oom-gkee-BEH-loh, neh-SOHN-toh", "What day is it today?|Watter dag is dit vandag?|VAH-ter dakh is dit FAHN-dakh|Namuhla yisuphi usuku?|nah-MOO-hlah yee-SOO-pee oo-soo-KOO"]], ["Months of the year", ["January is the first month.|Januarie is die eerste maand.|yah-noo-AH-ree is dee AYR-stuh mahnt|UJanuwari unyanga wokuqala.|oo-jah-noo-AH-ree oo-nyahn-gah woh-koo-KAH-lah", "My birthday is in May.|My verjaarsdag is in Mei.|may fer-YAHRS-dakh is in may|Usuku lwami lokuzalwa luseMeyi.|oo-SOO-koo lwah-mee loh-koo-ZAHL-wah loo-seh-MEH-yee", "Summer comes in December.|Somer kom in Desember.|SOH-mer kom in deh-SEM-ber|Ihlobo lifika ngoDisemba.|ee-hloh-boh lee-FEE-kah ngoh-dee-SEM-bah", "December is the last month.|Desember is die laaste maand.|deh-SEM-ber is dee LAHS-tuh mahnt|UDisemba unyanga wokugcina.|oo-dee-SEM-bah oo-nyahn-gah woh-koo-gcee-nah", "Which month is it now?|Watter maand is dit nou?|VAH-ter mahnt is dit now|Yiluphi inyanga manje?|yee-loo-PEE een-YAHN-gah mahn-jeh"]], ["Seasons", ["It is summer now.|Dit is nou somer.|dit is now SOH-mer|Manje kuyihlobo.|mahn-jeh koo-yee-HLOH-boh", "Winter is cold.|Winter is koud.|VIN-ter is kowt|Ubusika bubanda.|oo-boo-SEE-kah boo-BAHN-dah", "In autumn the leaves fall.|In herfs val die blare.|in HAIR-fs fahl dee BLAH-ruh|Ekwindla amaqabunga ayawa.|eh-KWIN-dlah ah-mah-kah-BOON-gah ah-yah-wah", "Spring has flowers.|Lente het blomme.|LEN-tuh het BLOM-muh|Entwasahlobo kunezimbali.|ehn-twah-sah-HLOH-boh koo-neh-zeem-bah-lee", "Which season do you like best?|Watter seisoen hou jy die meeste van?|VAH-ter sy-SOON hoh yuh dee MAY-steh|Yisiphi isikhathi osithandayo kakhulu?|yee-see-PEE ee-see-KAH-tee oh-see-tahn-DAH-yoh"]], ["Weather", ["It is raining.|Dit reën.|dit RAY-en|Kunemvula.|koo-neh-MVOO-lah", "It is sunny and hot today.|Dit is son en warm vandag.|dit is sohn en vahrm FAHN-dakh|Kushisa ilanga namhlanje.|koo-SHEE-sah ee-LAHN-gah nahm-HLAHN-jeh", "Put on your jacket, it is cold.|Trek jou baadjie aan, dit is koud.|trek yoh BAHD-yee ahn dit is kowt|Gqoka ijazi, kubanda.|gqoh-kah ee-JAH-zee koo-BAHN-dah", "Is it windy outside?|Waai dit buite?|vai dit BOW-ee-tuh|Kukhona umoya ngaphandle?|koo-KOH-nah oo-MOH-yah ngah-PAHN-dleh", "Take an umbrella, it may rain.|Neem 'n sambreel, dit kan reën.|neem uhn sahm-BRAYL dit kahn RAY-en|Thatha isambulela, kungase kunemvula.|tah-tah ee-sahm-boo-LEH-lah koo-ngah-seh koo-neh-MVOO-lah"]], ["Body parts", ["Touch your nose.|Raak aan jou neus.|rahk ahn yoh nuhs|Thinta impumlo yakho.|TEEN-tah eem-POOM-loh yah-khoh", "Wash your hands before you eat.|Was jou hande voor jy eet.|vahs yoh HAHN-duh fohr yuh eht|Geza izandla zakho ngaphambi kokudla.|geh-zah ee-ZAHN-dlah zah-khoh ngah-PAHM-bee koh-koo-DLAH", "Point to your eyes.|Wys na jou oë.|vays nah yoh OO-uh|Komba amehlo akho.|KOHM-bah ah-MEH-hloh ah-khoh", "My head and my shoulders.|My kop en my skouers.|may kop en may SKOW-ers|Ikhanda nezinkaba zami.|ee-KAHN-dah neh-zeen-KAH-bah zah-mee", "I have two feet.|Ek het twee voete.|ek het tvay FOO-tuh|Nginezinyawo ezimbili.|ngee-neh-zeen-yah-woh eh-zeem-bee-lee"]], ["Classroom rules", ["Please sit down.|Gaan sit asseblief.|khahn sit ah-seh-BLEEF|Ngicela uhlale phansi.|ngee-TSEH-lah oo-HLAH-leh PAHN-see", "Raise your hand if you know.|Steek jou hand op as jy weet.|stayk yoh hahnt op ahs yuh veht|Phakamisa isandla uma ukwazi.|pah-kah-MEE-sah ee-SAHN-dlah oo-mah oo-kwah-ZEE", "Listen when others talk.|Luister wanneer ander praat.|LOY-ster vah-NEER AHN-der praht|Lalela lapho abanye bekhuluma.|lah-LEH-lah lah-poh ah-BAHN-yeh beh-khoo-LOO-mah", "Let us share the paint.|Kom ons deel die verf.|kom ons dayl dee ferf|Asabelane ngepeyinti.|ah-sah-beh-LAH-neh ngeh-peh-YEEN-tee", "Thank you for listening.|Dankie dat jy geluister het.|DUNG-kee dat yuh gheh-LOY-ster het|Ngiyabonga ngokulalela.|ngee-yah-BOHN-gah ngoh-koo-lah-LEH-lah"]], ["Animals", ["The dog says woof.|Die hond blaf.|dee hont blahf|Inja iyabhonga.|een-jah ee-yah-BOHN-gah", "I can see a lion.|Ek sien 'n leeu.|ek seen uhn LEE-oo|Ngibona ibhubesi.|ngee-boh-nah ee-boo-BEH-see", "Cows give us milk.|Koeie gee ons melk.|KOO-yuh khay ons melk|Izinkomo zinika ubisi.|ee-zeen-KOH-moh zee-nee-kah oo-BEE-see", "Fish live in water.|Vis leef in water.|fuss layf in VAH-ter|Izinhlanzi zihlala emanzini.|ee-zeen-shlahn-zee zee-shlah-lah eh-mahn-zee-nee", "Can you name an animal?|Kan jy 'n dier noem?|kahn yuh uhn deer noom|Ungasho isilwane esisodwa?|oon-gah-SHOH ee-see-lwah-neh eh-see-soh-dwah"]], ["Plants", ["The tree is tall.|Die boom is hoog.|dee bohm is hohkh|Umuthi mude.|oo-MOO-tee moo-deh", "Water the flowers.|Gooi water op die blomme.|khoy VAH-ter op dee BLOM-muh|Thela amanzi ezimbalini.|theh-lah ah-mahn-zee eh-zeem-bah-lee-nee", "The leaves are green.|Die blare is groen.|dee BLAH-ruh is khroon|Amaqabunga aluhlaza.|ah-mah-kah-BOON-gah ah-loo-HLAH-zah", "Plants need sun and water.|Plante het son en water nodig.|PLAHN-tuh het sohn en VAH-ter NOH-dukh|Izitshalo zidinga ilanga namanzi.|ee-zee-TSHAH-loh zee-DEEN-gah ee-LAHN-gah nah-mahn-zee", "Pick the red flower.|Pluk die rooi blom.|pluk dee roy blom|Khetha ublomu obomvu.|keh-tah oo-BLOH-moo oh-BOHM-voo"]], ["Time", ["What time is it?|Hoe laat is dit?|hoo laht is dit|Yisikhathi esingaka?|yee-see-KAH-tee eh-see-ngah-kah", "It is seven o'clock.|Dit is sewe-uur.|dit is SAY-vuh-eer|Kuyisikhathi sesikhombisa.|koo-yee-see-KAH-tee seh-see-kohm-BEE-sah", "Half past three.|Halfdrie.|HAHLF-dree|Kuyisikhathi sesithathu nesigamu.|koo-yee-see-KAH-tee seh-see-TAH-thoo neh-see-GAH-moo", "We sleep at night.|Ons slaap saans.|ons slahp SAHNS|Silala ebusuku.|see-LAH-lah eh-boo-SOO-koo", "Be on time for school.|Wees betyds vir skool.|vees beh-TAYTS fer skool|Fika esikoleni ngesikhathi.|fee-kah eh-see-koh-LEH-nee ngeh-see-KAH-tee"]], ["Sports", ["Let's play soccer.|Kom ons speel sokker.|kom ons spayl SOH-ker|Asidlale ibhola lezinyawo.|ah-see-DLAH-leh ee-BOH-lah leh-zeen-yah-woh", "I run very fast.|Ek hardloop baie vinnig.|ek HAHRT-loop BUY-uh FIN-ukh|Ngigijima ngokusheshisa kakhulu.|ngee-gee-JEE-mah ngoh-koo-sheh-SHEE-sah kah-KOO-loo", "Wait for your turn.|Wag vir jou beurt.|vahkh fer yoh buhrt|Linda isikhathi sakho.|leen-dah ee-see-KAH-tee sah-khoh", "Well done, you played well!|Goed gedoen, jy het goed gespeel!|khoot kheh-DOON, yuh het khoot kheh-SPEEL|Wenze kahle, udlale kahle!|WEHN-zeh KAH-hleh, oo-DLAH-leh KAH-hleh", "Drink water after you play.|Drink water nadat jy gespeel het.|drink VAH-ter nah-DAT yuh kheh-SPEEL het|Phuza amanzi ngemva kokudlala.|poo-zah ah-mahn-zee ngehm-vah koh-koo-dlah-lah"]]], "middle": [["Greetings and manners", ["How are you today?|Hoe gaan dit vandag met jou?|hoo khahn dit FAHN-dakh met yoh|Unjani namuhla?|oon-JAH-nee nah-MOO-hlah", "What is your name? My name is Thabo.|Wat is jou naam? My naam is Thabo.|vaht is yoh nahm; may nahm is TAH-boh|Ubizwa ngubani? Ngibizwa uThabo.|oo-bee-ZWAH ngoo-BAH-nee; ngee-bee-ZWAH oo-TAH-boh", "Can I please borrow your pencil?|Kan ek asseblief jou potlood leen?|kahn ek ah-seh-BLEEF yoh pot-LOOT leen|Ngicela ngikweboleke ipensela lakho?|ngee-TSEH-lah ngee-kweh-boh-LEH-keh ee-pen-SEH-lah lah-khoh", "Excuse me, where is the toilet?|Verskoon my, waar is die toilet?|fer-SKOON may, vahr is dee TOY-let|Uxolo, ikuphi itoyilethi?|oo-KSOH-loh, ee-koo-PEE ee-toh-yee-LEH-tee", "I am sorry, I am late.|Jammer, ek is laat.|YAH-mer, ek is laht|Uxolo, ngilibele.|oo-KSOH-loh, ngee-lee-BEH-leh"]], ["Colours", ["Which colour do you like best?|Watter kleur hou jy die meeste van?|VAH-ter kluhr hoh yuh dee MAY-steh fahn|Ngumuphi umbala othanda kakhulu?|ngoo-MOO-pee oom-BAH-lah oh-TAHN-dah kah-KOO-loo", "Mix blue and yellow to make green.|Meng blou en geel om groen te maak.|meng blow en khayl om khroon teh mahk|Xuba eluhlaza nophuzi ukwenza luhlaza.|KOO-bah eh-loo-HLAH-zah noh-POO-zee", "My jersey is orange and white.|My trui is oranje en wit.|may TRUY is oh-RAHN-yuh en vit|Umjezi wami mncane nomhlophe.|oom-jeh-zee wah-mee oom-ncah-neh noh-mhlohp-heh", "Please pass me the brown crayon.|Gee my asseblief die bruin krajon.|khay may ah-seh-BLEEF dee brayn krah-YON|Ngicela ungiphe ikhrayoni elinsundu.|ngee-TSEH-lah oo-ngee-PEH ee-KRAH-yoh-nee eh-leen-SOON-doo", "Look at the pink flower.|Kyk na die pienk blom.|kayk nah dee peenk blom|Bheka leyo mbali epinki.|BEH-kah leh-yoh mbah-lee eh-PEEN-kee"]], ["Numbers and counting", ["How many learners are in your class?|Hoeveel leerders is in jou klas?|HOO-fayl LEER-ders is in yoh klahs|Kukhona abafundi abangaki eklasini yakho?|koo-KOH-nah ah-bah-foon-dee ah-bahn-gah-kee eh-klah-SEE-nee yah-khoh", "Add three and four, that makes seven.|Tel drie en vier bymekaar, dit is sewe.|tel dree en feer bay-meh-KAHR, dit is SAY-vuh|Engeza ntathu nezine, kuba isikhombisa.|ehn-geh-zah n-tah-thoo neh-zee-neh, koo-bah ee-see-kohm-BEE-sah", "I have ten fingers and ten toes.|Ek het tien vingers en tien tone.|ek het teen FING-ers en teen TOH-nuh|Nginezinhlanu eziyishumi nezinzwane eziyishumi.|ngee-neh-zeen-hlah-noo eh-zee-yee-shoo-mee neh-zeen-zwah-neh", "Take two away from five and you have three.|Trek twee van vyf af, dan het jy drie.|trek tvay fahn fayf af, dahn het yuh dree|Susa amabili kwezinhlanu, kuhlale kuthathu.|soo-sah ah-mah-bee-lee kweh-zeen-hlah-noo koo-hlah-leh koo-tah-thoo", "Count the cows in tens.|Tel die koeie in tiene.|tel dee KOO-yuh in TEE-nuh|Bala izinkomo ngamashumi.|bah-lah ee-zeen-KOH-moh ngah-mah-shoo-mee"]], ["Shapes", ["A square has four equal sides.|'n Vierkant het vier gelyke sye.|uhn feer-KANT het feer khuh-LAY-kuh say|Isikwele sinezinhlangothi ezine ezilinganayo.|ee-see-KWEH-leh see-neh-zeen-hlahn-GOH-tee eh-zee-neh eh-zee-lee-ngah-nah-yoh", "What shape is a wheel?|Watter vorm is 'n wiel?|VAH-ter form is uhn veel|Yisiphi isimo sesondo?|yee-see-PEE ee-see-moh seh-SOHN-doh", "Draw a rectangle on the board.|Trek 'n reghoek op die bord.|trek uhn reh-KHOOK op dee bort|Dweba unxande ebhodini.|DWEH-bah oon-xahn-deh eh-BOH-dee-nee", "Which shape has no corners?|Watter vorm het geen hoeke nie?|VAH-ter form het khayn HOO-keh nee|Yisiphi isimo esingenazo amacala?|yee-see-PEE ee-see-moh eh-see-ngeh-nah-zoh ah-mah-kah-lah", "A cube has six faces.|'n Kubus het ses vlakke.|uhn KOO-bus het sess FLAH-keh|Ikhyubhu linemigumbi eyisithupha.|ee-kyoo-boo lee-neh-mee-goom-bee eh-yee-see-too-pah"]], ["Alphabet", ["Which word starts with the letter S?|Watter woord begin met die letter S?|VAH-ter voort buh-KHEEN met dee LEH-ter ess|Yiliphi igama eliqala ngohlamvu u-S?|yee-lee-PEE ee-GAH-mah eh-lee-KAH-lah ngoh-hlahm-voo oo-ESS", "Sort the words in alphabetical order.|Sorteer die woorde in alfabetiese volgorde.|sor-TEER dee VOHR-deh in ahl-fah-BAY-tee-seh FOL-khor-deh|Hlela amagama ngokwe-alfabhethi.|shleh-lah ah-mah-gah-mah ngoh-kweh-ahl-fah-BEH-tee", "Spell the word ball, letter by letter.|Spel die woord bal, letter vir letter.|spel dee voort bahl, LEH-ter fer LEH-ter|Hlanganisa igama ibhola ngohlamvu ngohlamvu.|shlah-ngah-nee-sah ee-gah-mah ee-BOH-lah ngoh-hlahm-voo ngoh-hlahm-voo", "Which letter comes after B?|Watter letter kom ná B?|VAH-ter LEH-ter kom nah bay|Yiluphi uhlamvu oluza ngemva kuka-B?|yee-loo-PEE oo-hlahm-voo oh-loo-zah ngeh-m-vah koo-kah-bay", "Write your name in capital letters.|Skryf jou naam in hoofletters.|skrayf yoh nahm in HOOF-leh-ters|Bhala igama lakho ngohlamvu olukhulu.|BHAH-lah ee-GAH-mah lah-khoh ngoh-hlahm-voo oh-loo-KHOO-loo"]], ["Days of the week", ["Which day comes after Friday?|Watter dag kom ná Vrydag?|VAH-ter dakh kom nah FRAY-dakh|Usuku olulandela uLwesihlanu yiMgqibelo.|oo-soo-koo oh-loo-lahn-deh-lah oo-hwess-ee-SHLAH-noo yee-mgkee-BEH-loh", "My school week has five days.|My skoolweek het vyf dae.|may SKOOL-week het fayf DAH-eh|Iviki lami lesikole linezinsuku ezinhlanu.|ee-vee-kee lah-mee leh-see-koh-leh lee-neh-zeen-soo-koo eh-zeen-hlah-noo", "Which day do you go to church?|Op watter dag gaan jy kerk toe?|op VAH-ter dakh khahn yuh kerk too|Uya esontweni ngasiphi isuku?|oo-yah eh-sohn-TWEH-nee ngah-see-PEE ee-soo-koo", "Yesterday was Sunday.|Gister was Sondag.|KHEES-ter vahs SON-dakh|Izolo bekungu-Sonto.|ee-ZOH-loh beh-koo-ngoo-SOHN-toh", "Write the days in order, starting with Monday.|Skryf die dae in volgorde, begin met Maandag.|skrayf dee DAH-eh in FOL-khor-deh, buh-KHEEN met MAHN-dakh|Bhala izinsuku ngokulandelana, uqale ngoMvulo.|BHAH-lah ee-zeen-soo-koo ngoh-koo-lahn-deh-LAH-nah oo-KAH-leh ngoh-MVOO-loh"]], ["Months of the year", ["How many months are in a year?|Hoeveel maande is daar in 'n jaar?|HOO-fayl MAHN-deh is dahr in uhn yahr|Unyaka unezinyanga ezingaki?|oo-NYAH-kah oo-neh-zeen-yahn-gah eh-zeen-gah-kee", "Which months are in summer?|Watter maande is in die somer?|VAH-ter MAHN-deh is in dee SOH-mer|Yiziphi izinyanga zehlobo?|yee-zee-PEE ee-zeen-yahn-gah zeh-hloh-boh", "My sister was born in April.|My suster is in April gebore.|may SUS-ter is in AH-pril kheh-BOH-ruh|Udadewethu wazalwa ngo-Ephreli.|oo-dah-deh-WEH-too wah-zahl-wah ngoh-eh-PREH-lee", "Write the month names in order.|Skryf die maandname in volgorde.|skrayf dee MAHNT-nah-muh in FOL-khor-deh|Bhala amagama enyanga ngokulandelana.|BHAH-lah ah-mah-gah-mah eh-nyahn-gah ngoh-koo-lahn-deh-LAH-nah", "March comes after February.|Maart kom ná Februarie.|mahrt kom nah FEB-roo-AH-ree|UMashi ulandela uFebhuwari.|oo-MAH-shee oo-lahn-deh-lah oo-feh-BHOO-AH-ree"]], ["Seasons", ["Which season comes after winter?|Watter seisoen kom ná winter?|VAH-ter sy-SOON kom nah VIN-ter|Yisiphi isikhathi esilandela ubusika?|yee-see-PEE ee-see-KAH-tee eh-see-lahn-deh-lah oo-boo-SEE-kah", "Leaves change colour in autumn.|Blare verander van kleur in herfs.|BLAH-ruh fer-AN-der fahn kluhr in HAIR-fs|Amaqabunga ashintsha umbala ekwindla.|ah-mah-kah-BOON-gah ah-SHEEN-tshah oom-BAH-lah eh-KWIN-dlah", "We wear warm clothes in winter.|Ons dra warm klere in die winter.|ons drah vahrm KLAY-ruh in dee VIN-ter|Sigqoka izingubo ezifudumele ebusika.|see-gkoh-kah ee-zeen-goo-boh eh-zee-foo-doo-meh-leh eh-boo-SEE-kah", "Summer is hot and the days are long.|Somer is warm en die dae is lank.|SOH-mer is vahrm en dee DAH-eh is lahnk|Ihlobo lishisa, nezinsuku zide.|ee-hloh-boh lee-shee-sah neh-zeen-soo-koo zee-deh", "Name a season that is wet.|Noem 'n seisoen wat nat is.|noom uhn sy-SOON vaht naht is|Shono isikhathi esinemvula.|shoh-noh ee-see-KAH-tee eh-see-neh-MVOO-lah"]], ["Weather", ["Dark clouds mean it may rain.|Donker wolke beteken dit kan reën.|DON-ker VOL-keh beh-TAY-kun dit kahn RAY-en|Amafu amnyama asho ukuthi kungase kuneshawa.|ah-mah-foo ah-mnyah-mah ah-shoh oo-koo-tee koo-ngah-seh koo-neh-shah-wah", "Let's check the forecast before we go.|Kom ons kyk na die weervoorspelling.|kom ons kayk nah dee VEER-foor-speh-ling|Asibheke isimo sezulu ngaphambi kokuhamba.|ah-see-BEH-keh ee-see-moh seh-zoo-loo ngah-pahm-bee koh-koo-hahm-bah", "What is the weather like today?|Hoe is die weer vandag?|hoo is dee veer FAHN-dakh|Isimo sezulu sinjani namuhla?|ee-see-moh seh-zoo-loo see-n-JAH-nee nah-MOO-hlah", "The wind is very strong.|Die wind is baie sterk.|dee vint is BUY-uh stairk|Umoya uqinile kakhulu.|oo-MOH-yah oo-kee-nee-leh kah-KOO-loo", "After the rain there is a rainbow.|Ná die reën is daar 'n reënboog.|nah dee RAY-en is dahr uhn RAY-en-bohkh|Emva kwemvula kukhona umbala wezulu.|eh-m-vah kweh-m-VOO-lah koo-KOH-nah oom-BAH-lah weh-zoo-loo"]], ["Body parts", ["Your heart pumps blood around your body.|Jou hart pomp bloed deur jou liggaam.|yoh hart pomp bloot deur yoh LIKH-khahm|Inhliziyo yakho ipompa igazi emzimbeni wonke.|een-hlee-ZEE-yoh yah-khoh ee-POM-pah ee-gah-zee em-zeem-beh-nee WOHN-keh", "Why do you have two ears?|Hoekom het jy twee ore?|HOO-kom het yuh tvay OH-ruh|Kungani unezindlebe ezimbili?|koo-ngah-nee oo-neh-zeen-dleh-beh eh-zeem-bee-lee", "Brush your teeth every night.|Borsel jou tande elke aand.|BOR-sel yoh TAHN-duh EL-keh AHNT|Hlanza amazinyo akho njalo ebusuku.|shlahn-zah ah-mah-zee-nyoh ah-khoh njah-loh eh-boo-SOO-koo", "My knee hurts when I run.|My knie is seer as ek hardloop.|may k-NEE is seer ahs ek HAHRT-loop|Idolo lami liyawudinga ngihamba ngijija.|ee-doh-loh lah-mee lee-yah-woo-dee-ngah ngee-hahm-bah ngee-jee-jah", "Your lungs help you breathe.|Jou longe help jou asem haal.|yoh LONG-eh help yoh AH-sem hahl|Amaphaphu akho asiza ukuphefumula.|ah-mah-pah-poo ah-khoh ah-see-zah oo-koo-peh-foo-moo-lah"]], ["Classroom rules", ["Please put your books away.|Berg asseblief jou boeke.|berkh ah-seh-BLEEF yoh BOO-keh|Ngicela ufake amabhuku akho.|ngee-TSEH-lah oo-fah-keh ah-mah-boo-koo ah-khoh", "Line up quietly at the door.|Staan stil in ry by die deur.|stahn stil in rye bay dee deur|Hlelani ngokuthula emnyango.|shleh-lah-nee ngoh-koo-too-lah eh-mnyahn-goh", "Ask a question if you do not understand.|Vra 'n vraag as jy nie verstaan nie.|frah uhn frahkh ahs yuh nee fer-STAHN nee|Buza umbuzo uma ungaqondi.|boo-zah oom-boo-zoh oo-mah oon-gah-kohn-dee", "Clean up your table after lunch.|Maak jou tafel skoon ná middagete.|mahk yoh TAH-fel skohn nah MID-akh-tay-tuh|Hlanza itafula lakho ngemva kokudla.|shlahn-zah ee-tah-foo-lah lah-khoh ngeh-m-vah koh-koo-dlah", "We take turns with the computer.|Ons wissel om die rekenaar te gebruik.|ons VIS-sel om dee REH-ken-ahr teh kheh-BROYK|Siyashintshana ngekhompyutha.|see-yah-sheen-tshah-nah ngeh-kohm-pyoo-thah"]], ["Animals", ["Which animal lives in a burrow?|Watter dier woon in 'n gat?|VAH-ter deer voon in uhn khat|Yiyiphi isilwane esihlala emgodini?|yee-yee-PEE ee-see-lwah-neh eh-see-shlah-lah em-goh-dee-nee", "A baby cow is called a calf.|'n Babakoei word 'n kalf genoem.|uhn BAH-bah-kooy vort uhn kahlf kheh-NOOM|Inkomazi ibizwa ngokuthi ithole.|een-koh-mah-zee ee-bee-zwah ngoh-koo-tee ee-toh-leh", "Birds fly with their wings.|Voëls vlieg met hul vlerke.|FOO-els flee-khh met hul FLER-keh|Izinyoni ziyindiza ngezimpaphu zazo.|ee-zeen-yoh-nee zee-yeen-dee-zah ngeh-zeem-pah-poo zah-zoh", "Which animal says moo?|Watter dier sê moe?|VAH-ter deer seh moo|Yisiphi isilwane esithi mbo?|yee-see-PEE ee-see-lwah-neh eh-see-tee m-boh", "Donkeys carry heavy loads.|Donkies dra swaar vragte.|DON-kees drah svahr FRAHKH-tuh|Izimbongolo zithwala imithwalo esindayo.|ee-zeem-bohn-goh-loh zee-twah-lah ee-mee-twah-loh eh-seen-dah-yoh"]], ["Plants", ["Seeds grow into new plants.|Sade groei in nuwe plante.|SAH-deh khrooy in NOO-weh PLAHN-teh|Imbewu ikhula ibe izitshalo ezintsha.|eem-beh-woo ee-khoo-lah ee-beh ee-zee-tshah-loh eh-zeen-tshah", "Roots keep the plant in the soil.|Wortels hou die plant in die grond.|VOR-tels hoh dee plahnt in dee khront|Izimpande zibamba isitshalo emhlabathini.|ee-zeem-pahn-deh zee-bahm-bah ee-see-tshah-loh em-shlah-bah-tee-nee", "What do plants need to grow?|Wat het plante nodig om te groei?|vaht het PLAHN-teh NOH-dukh om teh khrooy|Yini izitshalo ezidinga ukuze zikhule?|yee-nee ee-zee-tshah-loh eh-zee-DEEN-gah oo-koo-zeh zee-KHOO-leh", "Trees give us shade.|Bome gee ons skaduwee.|BOH-meh khay ons skah-doo-VAY|Imithi isinika umthunzi.|ee-mee-tee see-nee-kah oom-toon-zee", "Fruit grows on trees.|Vrugte groei aan bome.|FRUKH-teh khrooy ahn BOH-meh|Izithelo zikhula emithini.|ee-zee-theh-loh zee-khoo-lah eh-mee-tee-nee"]], ["Time", ["What time do you wake up?|Hoe laat staan jy op?|hoo laht stahn yuh op|Uvuka ngasiphi isikhathi?|oo-VOO-kah ngah-see-PEE ee-see-KAH-tee", "The clock shows quarter past four.|Die horlosie wys kwart oor vier.|dee hor-LOH-see vays kvart ohr feer|Iwashi likhomba ikota emva kwesine.|ee-wah-shee lee-KOHM-bah ee-koh-tah eh-m-vah kweh-see-neh", "Quarter to nine is almost time for school.|Kwart voor nege is amper skooltyd.|kvart fohr NAY-kheh is AHM-per SKOOL-tayt|Ikota ngaphambi kwesishiyagalolunye.|ee-koh-tah ngah-pahm-bee kweh-see-shee-yah-gah-loh-loo-nyeh", "Lunch is at twelve o'clock.|Middagete is om twaalf-uur.|MID-akh-tay-tuh is om tvahl-EER|Ukudla kwasemini kuba ngehora lishumi nambili.|oo-KOO-dlah kwah-seh-MEE-nee koo-bah ngeh-HOH-rah lee-SHOO-mee nahm-BEE-lee", "Bedtime is after supper.|Bedtyd is ná aandete.|BED-tayt is nah AHN-day-tuh|Isikhathi sokulala sifika ngemva kwesidlo sakusihlwa.|ee-see-KAH-tee soh-koo-lah-lah see-fee-kah ngeh-m-vah kweh-see-dloh sah-koo-see-shlwah"]], ["Sports", ["Which sport uses a bat and ball?|Watter sport gebruik 'n kolf en bal?|VAH-ter sport kheh-BROYK uhn kolf en bahl|Yiluphi uhlobo lwemidlalo olusebenzisa ibhethe nebhola?|yee-loo-PEE oo-hloh-boh lweh-mee-dlah-loh oh-loo-seh-ben-zee-sah ee-beh-teh neh-BHOH-lah", "Our team won the match.|Ons span het die wedstryd gewen.|ons spahn het dee VET-strayt kheh-VEN|Iqembu lethu lishaye umdlalo.|ee-kem-boo leh-too lee-shah-yeh oom-dlah-loh", "Stretch before you run.|Rek jou self voor jy hardloop.|rek yoh self fohr yuh HAHRT-loop|Ziqinise ngaphambi kokugijima.|zee-kee-nee-seh ngah-pahm-bee koh-koo-gee-jee-mah", "Do you like to swim?|Hou jy daarvan om te swem?|hoh yuh DAHR-fahn om teh svem|Uyayithanda ukubhukuda?|oo-yah-yee-tahn-dah oo-koo-bhoo-koo-dah", "Pass the ball to your friend.|Gee die bal aan jou vriend.|khay dee bahl ahn yoh FREENT|Dlulisa ibhola kumngane wakho.|dloo-lee-sah ee-BOH-lah koo-mngah-neh wah-khoh"]]], "upper": [["Greetings and manners", ["Could you tell me where the library is, please?|Kan jy my asseblief vertel waar die biblioteek is?|kahn yuh may ah-seh-BLEEF fer-TEL vahr dee bee-blee-oh-TEK is|Ungangitshela ukuthi ilabhulali ikuphi, ngicela?|oo-ngahn-gee-TSHEH-lah oo-koo-tee ee-lah-bhoo-LAH-lee ee-koo-PEE ngee-TSEH-lah", "Would you help me with my homework tonight?|Sal jy my vanaand met my huiswerk help?|sahl yuh may fah-NAHNT met may HOYS-vairk help|Ungangisiza ngomsebenzi wami wasekhaya kusihlwa?|oo-ngahn-gee-see-zah ngohm-seh-ben-zee wah-mee wah-seh-khah-yah koo-see-shlwah", "I am sorry I am late. The bus was delayed.|Jammer ek is laat. Die bus was vertraag.|YAH-mer ek is laht. dee bus vahs fer-TRAHKH|Uxolo ngilibele. Ibhasi libambezelekile.|oo-KSOH-loh ngee-lee-BEH-leh. ee-BAH-see lee-bahm-beh-zeh-leh-kee-leh", "Could you pass the salt, please?|Sal jy asseblief die sout aangee?|sahl yuh ah-seh-BLEEF dee sowt AHN-khay|Ngicela ungiphe usawoti.|ngee-TSEH-lah oo-ngee-PEH oo-sah-woh-tee", "Thank you for your patience while we wait.|Dankie vir jou geduld terwyl ons wag.|DUNG-kee fer yoh kheh-DULT ter-VAYL ons vahkh|Ngiyabonga ngokubekezela kwakho ngesikhathi silinde.|ngee-yah-BOHN-gah ngoh-koo-beh-keh-zeh-lah kwah-khoh ngeh-see-KAH-tee see-LEEN-deh"]], ["Colours", ["Which colour would you choose for the new school bag?|Watter kleur sou jy kies vir die nuwe skoolsak?|VAH-ter kluhr sow yuh kees fer dee NOO-weh SKOOL-sak|Ngalowuphi umbala ongawukhetha ngesikhwama sesikole esisha?|ngah-loh-woo-PEE oom-BAH-lah ohn-gah-woo-KHEH-tah ngeh-see-KWAH-mah seh-see-koh-leh eh-see-shah", "If you mix red and white, you get pink.|As jy rooi en wit meng, kry jy pienk.|ahs yuh roy en vit meng, kray yuh peenk|Uma uxuba obomvu nomhlophe, uthola ipinki.|oo-mah oo-KOO-bah oh-BOHM-voo noh-mhlohp-heh, oo-toh-lah ee-PEEN-kee", "The painting on the wall is bright green and gold.|Die skildery teen die muur is helder groen en goud.|dee SKIL-der-ee teen dee mewr is HEL-der khroon en khowt|Umdwebo odongeni lunombala oluhlaza okhanyayo negolide.|oom-DWEH-boh oh-doh-ngeh-nee loo-noh-mbah-lah oh-loo-hlah-zah oh-khahn-yah-yoh neh-goh-lee-deh", "Please describe the colour of the sea.|Beskryf asseblief die kleur van die see.|beh-SKRAYF ah-seh-BLEEF dee kluhr fahn dee say|Ngicela uchaze umbala wolwandle.|ngee-TSEH-lah oo-chah-zeh oom-BAH-lah woh-lwahn-dleh"]], ["Numbers and counting", ["If I buy three pencils at two rand each, how much do I pay?|As ek drie potlode koop teen twee rand elk, hoeveel betaal ek?|ahs ek dree pot-LOH-duh koop teen tvay rahnt elk, HOO-fayl beh-TAHL ek|Uma ngithenga amapensela amathathu ngerandi ezimbili ngalinye, ngikhokha malini?|oo-mah ngee-tehn-gah ah-mah-pen-seh-lah ah-mah-tah-tah-thoo ngeh-rahn-dee eh-zeem-bee-lee ngah-lee-nyeh, ngee-koh-khah mah-lee-nee", "The class has twenty-eight learners, and half are girls.|Die klas het agt-en-twintig leerders, en die helfte is meisies.|dee klahs het ahkht-en-TWIN-tikh LEER-ders, en dee HEL-fteh is MAY-sees|Iklasi linabafundi abangamashumi amabili nesishiyagalombili, lapho ingxenye yabo ngabantu besifazane.|ee-klah-see lee-nah-bah-foon-dee ah-bahn-gah-mah-shoo-mee ah-mah-bee-lee neh-see-shee-yah-gah-lohm-bee-lee", "What is one quarter of twelve?|Wat is een kwart van twaalf?|vaht is ayn kvart fahn tvahlf|Yini ikota kwelishumi nambili?|yee-nee ee-koh-tah kweh-lee-shoo-mee nahm-bee-lee"]], ["Shapes", ["A triangle has three angles that add up to one hundred and eighty degrees.|'n Driehoek het drie hoeke wat saam honderd en tagtig grade is.|uhn DREE-hook het dree HOO-keh vaht sahm HON-dert en TAHKH-tikh KHRAH-deh is|Unxantathu unama-engeli amathathu anezilinganiso zamadigri ayikhulu namashumi ayisishiyagalombili.|oon-xahn-TAH-thoo oo-nah-mah-ehn-gay-lee ah-mah-tah-tah-thoo ah-neh-zee-lee-ngah-nee-soh zah-mah-dee-gree ah-yee-kho-loo nah-mah-shoo-mee", "The rectangle is longer than it is wide.|Die reghoek is langer as wat dit breed is.|dee reh-KHOOK is LAHNG-er ahs vaht dit breht is|Isikwele-side side silele side sinde kunobubanzi.|ee-see-KWEH-leh-see-deh see-lah-leh see-deh sheen-deh koo-noh-boo-bahn-zee", "Explain how a circle is different from an oval.|Verduidelik hoe 'n sirkel verskil van 'n ovaal.|fer-DOY-deh-lik hoo uhn SEER-kul fer-SKIL fahn uhn oh-VAHL|Chaza ukuthi isiyingi sihluke kanjani kwesiyingi esilulekile.|chah-zah oo-koo-tee see-yee-ngee see-hloo-keh kahn-jah-nee kweh-see-yee-ngee eh-see-loo-leh-kee-leh", "Measure the length of the table in centimetres.|Meet die lengte van die tafel in sentimeter.|MEET dee LENG-teh fahn dee TAH-fel in sen-tee-MEH-ter|Linganisa ubude betafula ngamasentimitha.|lee-ngah-nee-sah oo-boo-deh beh-tah-foo-lah ngah-mah-sen-tee-mee-thah"]], ["Alphabet", ["Read the first paragraph and tell me the main idea.|Lees die eerste paragraaf en vertel my die hoofidee.|lays dee AYR-steh pah-rah-KHRAHF en fer-TEL may dee HOOF-ee-day|Funda isigaba sokuqala bese ungitshela umqondo oyinhloko.|foon-dah ee-see-gah-bah soh-koo-kah-lah beh-seh oon-gee-TSHEH-lah oom-kohn-doh oh-yeen-hloh-koh", "Write a short sentence that starts with a capital letter.|Skryf 'n kort sin wat met 'n hoofletter begin.|skrayf uhn kort sin vaht met uhn HOOF-leh-ter buh-KHEEN|Bhala umusho omfishane oqala ngohlamvu olukhulu.|BHAH-lah oo-moo-shoh ohm-fee-shah-neh oh-kah-lah ngoh-hlahm-voo oh-loo-KHOO-loo", "Which word is a noun in this sentence?|Watter woord is 'n selfstandige naamwoord in hierdie sin?|VAH-ter voort is uhn sel-fstahn-dee-kheh nahm-voort in HEER-dee sin|Yiliphi igama elingumgcinimali kuleli shwa?|yee-lee-PEE ee-GAH-mah eh-lee-ngoom-gkee-nee-mah-lee koo-leh-lee-shwah", "Sort these words into alphabetical order and write them in your book.|Sorteer hierdie woorde in alfabetiese volgorde en skryf dit in jou boek.|sor-TEER HEER-dee VOHR-deh in ahl-fah-BAY-tee-seh FOL-khor-deh en skrayf dit in yoh book|Hlela lamagama ngokwe-alfabhethi bese uwabhala ebhukwini lakho.|shleh-lah lah-mah-gah-mah ngoh-kweh-ahl-fah-BEH-tee beh-seh oo-wah-bhah-lah eh-bhoo-kwee-nee lah-khoh"]], ["Days of the week", ["We have a test on Thursday, so we must study on Tuesday and Wednesday.|Ons het Donderdag 'n toets, dus moet ons Dinsdag en Woensdag studeer.|ons het DON-der-dakh uhn toots, dus moot ons DINS-dakh en VOONS-dakh stoo-DAYR|Sinesivivinyo ngoLwesine, ngakho kufanele sifunde ngoLwesibili nangoLwesithathu.|see-neh-see-vee-vee-nyoh ngoh-hwess-ee-neh, ngah-khoh koo-fah-neh-leh see-foon-deh ngoh-hwess-ee-BEE-lee nahn-goh-hwess-ee-TAH-thoo", "What day of the week was your birthday last year?|Watter dag van die week was jou verjaarsdag verlede jaar?|VAH-ter dakh fahn dee veek vahs yoh fer-YAHRS-dakh fer-LEH-deh yahr|Yisiphi isonto lapho kwakuyisikhathi sokuzalwa kwakho ngonyaka odlule?|yee-see-PEE ee-soh-toh lah-poh kwah-koo-yee-see-KAH-tee soh-koo-zahl-wah kwah-khoh ngoh-nyah-kah oh-dlu-leh", "The shop is open from Monday to Saturday, and closed on Sunday.|Die winkel is oop van Maandag tot Saterdag, en gesluit op Sondag.|dee VIN-kel is oop fahn MAHN-dakh tot SAH-ter-dakh, en khuh-SLOYT op SON-dakh|Ivenkile ivulekile kusukela ngoMvulo kuze kube ngoMgqibelo, ivaliwe ngeSonto.|ee-ven-kee-leh ee-voo-leh-kee-leh koo-soo-keh-lah ngoh-MVOO-loh koo-zeh koo-beh ngoh-mgkee-BEH-loh ee-vah-lee-weh ngeh-SOHN-toh", "Plan a weekly timetable and say which days you have sport.|Maak 'n weeklikse rooster en sê op watter dae het jy sport.|mahk uhn VEEK-lik-seh ROH-ster en seh op VAH-ter DAH-eh het yuh sport|Yenza uhlelo lwesonto lwamasonto bese utshela ukuthi yiziphi izinsuku onemidlalo.|yen-zah oo-hleh-loh lweh-sohn-toh lwah-mah-sohn-toh beh-seh oo-tshe-lah oo-koo-tee yee-zee-pee ee-zeen-soo-koo oh-neh-mee-dlah-loh"]], ["Months of the year", ["Our school holidays start in December and end in January.|Ons skoolvakansie begin in Desember en eindig in Januarie.|ons SKOOL-fah-kahn-see buh-KHEEN in deh-SEM-ber en AYN-deukh in yah-noo-AH-ree|Amaholide ethu esikoleni aqala ngoDisemba aphele ngoJanuwari.|ah-mah-hoh-lee-deh eh-too eh-see-koh-leh-nee ah-kah-lah ngoh-dee-SEM-bah ah-peh-leh ngoh-jah-noo-AH-ree", "Which month has the fewest days?|Watter maand het die minste dae?|VAH-ter mahnt het dee MIN-steh DAH-eh|Yiluphi inyanga enezinsuku ezincane kunazo zonke?|yee-loo-PEE een-yahn-gah eh-neh-zeen-soo-koo eh-zeen-cah-neh koo-nah-zoh ZOHN-keh", "Explain why February has fewer days than the other months.|Verduidelik hoekom Februarie minder dae as die ander maande het.|fer-DOY-deh-lik HOO-kom FEB-roo-AH-ree MIN-der DAH-eh ahs dee AHN-der MAHN-deh het|Chaza ukuthi kungani uFebhuwari enezinsuku ezimbalwa kunezinye izinyanga.|chah-zah oo-koo-tee koo-ngah-nee oo-feh-BHOO-AH-ree eh-neh-zeen-soo-koo eh-zeem-bahl-wah koo-neh-zeen-yeh ee-zeen-yahn-gah", "My grandmother's birthday is in March, and mine is in May.|My ouma se verjaarsdag is in Maart, en myne is in Mei.|may OH-mah seh fer-YAHRS-dakh is in mahrt, en MAY-nuh is in may|Usuku lokuzalwa kwegogo wami lungu-Mashi, nowami luseMeyi.|oo-soo-koo loh-koo-zahl-wah kweh-goh-goh wah-mee loo-ngoo-MAH-shee, noh-wah-mee loo-seh-MEH-yee"]], ["Seasons", ["In South Africa, the seasons are the opposite of those in Europe.|In Suid-Afrika is die seisoene die teenoorgestelde van die in Europa.|in soyt-AH-free-kah is dee sy-SOO-neh dee TEEN-ohr-kheh-STEL-deh fahn dee in ur-OH-pah|Esizweni saseNingizimu Afrika, izikhathi ziphambene nalezo ezisendaweni yaseYurophu.|eh-see-zweh-nee sah-seh-neen-gee-zee-moo ah-free-kah, ee-zee-kah-tee zee-pahm-beh-neh nah-leh-zoh eh-zeh-sehn-dah-weh-nee yah-seh-yoo-roh-foo", "Describe what you usually wear in the rainy season.|Beskryf wat jy gewoonlik in die reënseisoen dra.|beh-SKRAYF vaht yuh kheh-VOON-lik in dee RAY-en-sy-soon drah|Chaza ukuthi uvame ukugqoka ini esikhathini senkathazo.|chah-zah oo-koo-tee oo-vah-meh oo-koo-gkoh-kah ee-nee eh-see-kah-tee-nee seh-nkah-tah-zoh", "Autumn is a time of change, when trees lose their leaves.|Herfs is 'n tyd van verandering, wanneer bome hul blare verloor.|HAIR-fs is uhn tayt fahn fer-AHN-deh-ring, vah-NEER BOH-meh hul BLAH-ruh fer-loor|Ekwindla yisikhathi sokushintsha, lapho imithi ilahlekelwa amaqabunga.|eh-KWIN-dlah yee-see-kah-tee soh-koo-shee-ntshah, lah-poh ee-mee-tee ee-lah-hlah-keh-lwah ah-mah-kah-BOON-gah"]], ["Weather", ["A cold front is moving in, so the temperature will drop tonight.|'n Koue front beweeg in, so die temperatuur sal vanaand daal.|uhn KOO-eh front beh-VAYKH in, soh dee tem-peh-rah-TEWR sahl fah-NAHNT dahl|Ufuka obandayo useseyeza, ngakho izinga lokushisa lizophansi kusihlwa.|oo-foo-kah oh-bahn-dah-yoh oo-seh-seh-yee-zah, ngah-khoh ee-zeen-gah loh-koo-shee-sah lee-zoh-pahn-see koo-see-shlwah", "If it rains heavily, the river may flood.|As dit swaar reën, kan die rivier oorstroom.|ahs dit svahr RAY-en, kahn dee ree-FEER OHR-stroom|Uma kunemvula enkulu, umfula ungagcwala.|oo-mah koo-neh-mvoo-lah en-koo-loo, oom-foo-lah oon-gah-gcwah-lah", "Why do we feel cooler when the wind blows?|Hoekom voel ons koeler wanneer die wind waai?|HOO-kom fool ons KOO-ler vah-NEER dee vint vai|Kungani sizwa sipholile lapho umoya ushaya?|koo-ngah-nee see-zwah see-poh-lee-leh lah-poh oo-moh-yah oo-shah-yah", "Describe the clouds you see this morning.|Beskryf die wolke wat jy vanoggend sien.|beh-SKRAYF dee VOL-keh vaht yuh fah-NOKH-hent seen|Chaza amafu obona wona namhlanje ekuseni.|chah-zah ah-mah-foo oh-boh-nah woh-nah nahm-HLAHN-jeh eh-koo-seh-nee"]], ["Body parts", ["Your heart rate increases when you exercise, which keeps the blood flowing.|Jou hartklop versnel wanneer jy oefen, wat die bloed laat vloei.|yoh HART-klop fer-SNEL vah-NEER yuh OO-fen, vaht dee bloot laht flooy|Ukushaya kwenhliziyo kuyakhuphuka uma usebenzisa umzimba, okwenza igazi lihambe.|oo-koo-shah-yah kweh-nhlee-zee-yoh koo-yah-koo-poo-kah oo-mah oo-seh-ben-zee-sah oom-zeem-bah, oh-kweh-nzah ee-gah-zee lee-hahm-beh", "The lungs take in oxygen and send out carbon dioxide.|Die longe neem suurstof in en stuur koolstofdioksied uit.|dee LONG-eh neem SEER-stof in en stewr KOHL-stof-dee-ohk-SEE-deh oyt|Amaphaphu athatha i-oksijini aphume ne-carbon dioxide.|ah-mah-pah-poo ah-tah-tah ee-ohk-see-jee-nee ah-poo-meh neh-kah-boh-n dah-ohk-see-deh", "Name three bones in your arm.|Noem drie bene in jou arm.|noom dree BEH-neh in yoh ahrm|Shono amathambo amathathu esandleni lakho.|shoh-noh ah-mah-tahm-boh ah-mah-tah-thoo eh-sahn-dlee-nee lah-khoh", "Your brain controls your whole body.|Jou brein beheer jou hele liggaam.|yoh brayn beh-HEER yoh HEH-leh LIKH-khahm|Ingqondo yakho ilawula umzimba wonke.|een-gkohn-doh yah-khoh ee-lah-woo-lah oom-zeem-bah WOHN-keh"]], ["Classroom rules", ["Please hand in your homework before the bell rings.|Lewer asseblief jou huiswerk in voor die klok lui.|LEH-ver ah-seh-BLEEF yoh HOYS-vairk in fohr dee klok loy|Ngicela unikeze umsebenzi wakho wasekhaya ngaphambi kokuthi isikhalo sishaye.|ngee-TSEH-lah oo-nee-keh-zeh oom-seh-ben-zee wah-khoh wah-seh-khah-yah ngah-pahm-bee koh-koo-tee see-kah-loh shah-yeh", "Raise your hand if you want to add something to the discussion.|Steek jou hand op as jy iets by die bespreking wil voeg.|stayk yoh hahnt op ahs yuh eets bay dee beh-SPRAY-king vil foohkh|Phakamisa isandla uma ufuna ukwengeza okuthile engxoxweni.|pah-kah-mee-sah ee-sahn-dlah oo-mah oo-foo-nah oo-kweh-ngeh-zah oh-koo-tee-leh ehn-gkhoh-kh-weh-nee", "Respect other people's property and return what you borrow.|Respekteer ander mense se eiendom en gee terug wat jy leen.|reh-spek-TEER AHN-der MEN-seh seh eye-en-dom en khay teh-ROOKH vaht yuh leen|Hlonipha impahla yabanye bantu ubuyisele lokho okuboleke.|shloh-nee-phah eem-pah-lah yah-bahn-yeh bahn-too oo-boo-yee-seh-leh loh-khoh oh-koo-boh-leh-keh", "Work quietly so that everyone can concentrate.|Werk stil sodat almal kan konsentreer.|vairk stil soh-dat AHL-mal kahn kohn-sen-TREER|Sebenza ngokuthula ukuze wonke umuntu akwazi ukugxila.|seh-ben-zah ngoh-koo-too-lah oo-koo-zeh WOHN-keh oo-moo-n-too ah-kwah-zee oo-koo-gxee-lah"]], ["Animals", ["Lions hunt in groups, while leopards usually hunt alone.|Leeus jag in groepe, terwyl luiperds gewoonlik alleen jag.|LEE-oos yakh in KHROO-peh, ter-VAYL LOY-pers kheh-VOON-lik ah-LAYN yakh|Izinkonjane zizingela ngamaqembu, kuyilapho izingwe zivame ukuzingela zodwa.|ee-zeen-kohn-jah-neh zee-zeen-geh-lah ngah-mah-kem-boo, koo-yee-lah-poh een-gweh zee-vah-meh oo-koo-zeen-geh-lah zohd-wah", "Why do some animals hibernate in winter?|Hoekom oorwinter sommige diere in winterslaap gaan?|HOO-kom ohr-VIN-ter SOM-ee-kheh DEE-reh in VIN-ter-slahp khahn|Kungani ezinye izilwane zilala ebusika?|koo-ngah-nee eh-zeen-yeh ee-zee-lwah-neh zee-lah-lah eh-boo-SEE-kah", "A herd of cattle is grazing on the green hillside.|'n Trop beeste wei op die groen heuwel.|uhn trop BAY-steh vay op dee khroon HUH-vel|Umhlambi wezinkomo udla ukudla ezintabeni eziluhlaza.|oom-hlahm-bee weh-zeen-KOH-moh oo-dlah oo-koo-dlah eh-zeen-tah-beh-nee eh-zee-loo-hlah-zah", "Describe how a bird builds its nest.|Beskryf hoe 'n voël sy nes bou.|beh-SKRAYF hoo uhn FOO-el sy nes boh|Chaza ukuthi inyoni yakha kanjani isidleke sayo.|chah-zah oo-koo-tee een-yoh-nee yah-khah kahn-jah-nee ee-see-dleh-keh sah-yoh"]], ["Plants", ["Photosynthesis lets plants make their own food from sunlight.|Fotosintese laat plante hul eie kos maak uit sonlig.|foh-toh-sin-TAY-seh laht PLAHN-teh hul EE-eh kos mahk owt SON-likh|Ukwenziwa kwesithombe kuvumela izitshalo ukuthi zenze ukudla kwazo ngokukhanya kwelanga.|oo-kweh-nzee-wah kweh-see-tohm-beh koo-voo-meh-lah ee-zee-tshah-loh oo-koo-tee zeh-nzeh oo-koo-dlah kwah-zoh ngoh-koo-khahn-yah kweh-lahn-gah", "Water moves up from the roots to the leaves.|Water beweeg op van die wortels na die blare.|VAH-ter beh-VAYKH op fahn dee VOR-tels nah dee BLAH-ruh|Amanzi anyuka kusuka ezimpandeni aye emaqabungeni.|ah-mahn-zee ah-nyoo-kah koo-soo-kah eh-zeem-pahn-deh-nee ah-yeh eh-mah-kah-boon-geh-nee", "Explain why a seed needs water and warmth to sprout.|Verduidelik hoekom 'n saad water en warmte nodig het om te ontkiem.|fer-DOY-deh-lik HOO-kom uhn saht VAH-ter en VAHRM-teh NOH-dukh het om teh ont-KEEM|Chaza ukuthi kungani imbewu idinga amanzi nokushisa ukuze imile.|chah-zah oo-koo-tee koo-ngah-nee eem-beh-woo ee-deen-gah ah-mah-nzee noh-koo-shee-sah oo-koo-zeh ee-mee-leh", "Some plants are poisonous, so never eat a plant unless an adult says it is safe.|Sommige plante is giftig, dus eet nooit 'n plant tensy 'n volwassene sê dit is veilig nie.|SOM-ee-kheh PLAHN-teh is KHIF-tikh, dus eet noyt uhn plahnt TEN-sy uhn FOL-vas-seh-neh seh dit is FAY-likh nee|Ezinye izitshalo ziyadlula, ngakho ungawudli umuthi uma umuntu omdala engasho ukuthi uphephile.|eh-zeen-yeh ee-zee-tshah-loh zee-yah-dlah-loo-lah, ngah-khoh oon-gah-woo-dlee oo-moo-tee oo-mah oo-moo-n-too ohm-dah-lah ehn-gah-shoh oo-koo-tee oo-peh-peh-lee"]], ["Time", ["Please be at the bus stop at a quarter to seven tomorrow morning.|Wees asseblief by die bushalte om kwart voor sewe more oggend.|vees ah-seh-BLEEF bay dee BUS-hal-teh om kvart fohr SAY-vuh MOH-ruh OH-khent|Ngicela ube esiteshini sebhasi ngo-6:45 kusasa ekuseni.|ngee-TSEH-lah oo-beh eh-see-teh-shee-nee seh-bah-see ngoh-ishumi nesiphi nesigamu.", "What is the time difference between Durban and London?|Wat is die tydsverskil tussen Durban en Londen?|vaht is dee TAYTS-fer-skil TUS-sen DUR-ban en LON-den|Umehluko wesikhathi phakathi kwaseThekwini naseLondon ungubani?|oo-meh-hloo-koh weh-see-KAH-tee pah-kah-tee kwah-seh-teh-kwee-nee nah-seh-LOHN-dohn oo-ngoo-BAH-nee", "Timetables help us plan our day.|Dienstye help ons om ons dag te beplan.|DEENS-tay-eh help ons om ons dakh teh beh-PLAHN|Amashejuli asisiza ukuhlela usuku lwethu.|ah-mah-sheh-joo-lee ah-see-see-zah oo-koo-hleh-lah oo-soo-koo lweh-too"]], ["Sports", ["Athletes must warm up their muscles before a race, otherwise they can get injured.|Atlete moet hul spiere opwarm voor 'n wedloop, anders kan hulle beseer raak.|at-LEH-teh moot hul SPEE-reh OP-vahrm fohr uhn VET-loop, AN-ders kahn HUL-leh beh-SEER rahk|Ochwepheshe kufanele afudumeze imisipha yabo ngaphambi kwesikhathi sokugijima, ngaphandle kwalokho bangalimala.|oh-chweh-peh-sheh koo-fah-neh-leh ah-foo-doo-meh-zeh ee-mee-see-pah yah-boh ngah-pahm-bee kweh-see-kah-tee soh-koo-gee-jee-mah", "In the relay, each runner must pass the baton to the next one in the lane.|In die wisselstok moet elke hardloper die stok aan die volgende in die baan gee.|in dee VIS-sel-stok moot EL-keh HAHRT-loh-per dee stok ahn dee FOL-khen-deh in dee bahn khay|Kuhlanganyelo ngamunye kumele adlulisele ibhande kumuntu olandelayo emgwaqeni.|koo-hlah-ngah-nyeh-loh ngah-moo-nyeh koo-meh-leh ah-dloo-lee-seh-leh ee-bahn-deh koo-moo-n-too oh-lahn-deh-yoh em-gwah-keh-nee", "Good sportsmanship means accepting the referee's decision, even when you lose.|Goeie sportmanskap beteken die skeidsregter se besluit aanvaar, selfs as jy verloor.|KHOO-yuh SPORT-mahn-skap beh-TAY-kun dee SKAYDS-reh-khter seh beh-SLOYT AHN-fahr, selfs ahs yuh fer-LOHR|Ukuziphatha kahle emdlalweni kusho ukwamukela isinqumo sereferi, noma sewahlulekile.|oo-koo-zee-pah-tah kah-hleh em-dlah-lweh-nee koo-shoh oo-kwah-moo-keh-lah ee-seen-kooh-moh seh-reh-feh-ree, noh-mah seh-wah-hloo-leh-kee-leh", "Explain the rules of netball to a friend.|Verduidelik die reëls van netbal aan 'n vriend.|fer-DOY-deh-lik dee RAY-els fahn NET-bal ahn uhn freent|Chaza imithetho yenetiboli kumngane wakho.|chah-zah ee-mee-theh-toh yeh-neh-tee-boh-lee koo-mngah-neh wah-khoh", "Drink water during and after exercise so your body stays hydrated.|Drink water tydens en ná oefening sodat jou liggaam gehidreer bly.|drink VAH-ter TAY-dens en nah OO-fe-ning soh-dat yoh LIKH-khahm kheh-hee-DREER blay|Phuza amanzi phakathi nasemva komzivo ukuze umzimba wakho ube nomswakama.|poo-zah ah-mahn-zee pah-kah-tee nah-seh-m-vah kohm-zee-voh oo-koo-zeh oom-zeem-bah wah-khoh oo-beh nohm-swah-kah-mah"]]]};
+  const INK = { en: '#1e5aa8', af: '#b04a0f', zu: '#236b2a' };
+  const FOR_GRADE = { 1: 'basic', 2: 'middle', 3: 'middle', 4: 'upper', 5: 'upper' };
+  const build = (T) => T.map(([topic, lines]) => {
+    const rows = lines.map(l => l.split('|'));
+    const els = [], add = o => els.push(o);
+    const text = (t, x, y, w, h, size, color, more) => add({ type: 'text', text: t, x, y, w, h, size, font: 'theme', color, weight: 700, align: 'left', ...more });
+    const fit = (t, most, w) => +Math.min(most, w / (t.length * 0.66)).toFixed(2);
+    add({ type: 'shape', x: 0, y: 0, w: 100, h: 100, fill: '#fffdf7' });
+    add({ type: 'shape', x: 4, y: 4, w: 92, h: 9, fill: '#ffd21f', radius: 60 });
+    text(topic.toUpperCase(), 4, 5, 92, 7, fit(topic, 6, 86), '#1f2a44', { weight: 900, align: 'center' });
+    const gap = Math.min(15, 76 / rows.length);
+    rows.forEach(([en, af, sayAf, zu, sayZu], i) => {
+      const y = 16 + i * gap, h = gap - 1;
+      add({ type: 'shape', x: 3, y, w: 94, h, fill: '#ffffff', radius: 10 });
+      [['EN', INK.en, en, 0.8], ['AF', INK.af, af, 4.4], ['ZU', INK.zu, zu, 8.0]].forEach(([tag, c, line, dy]) => {
+        add({ type: 'shape', x: 4.5, y: y + dy + 0.3, w: 7.5, h: 2.8, fill: c, radius: 8 });
+        text(tag, 4.5, y + dy + 0.3, 7.5, 2.8, 1.9, '#ffffff', { weight: 900, align: 'center' });
+        text(line, 13, y + dy, 83, 3.4, fit(line, 3.6, 83), c, { weight: 900 });
+      });
+      const say = sayAf + '  /  ' + sayZu; text(say, 13, y + 11.3, 83, 2.4, Math.max(1.4, fit(say, 2.2, 83)), '#555555', { weight: 400 });
+    });
+    const foot = 'Bottom line: how to say it. CAPITAL letters are said louder.'; text(foot, 4, 94.5, 62, 3, Math.max(1.6, fit(foot, 2.1, 62)), '#555555', { weight: 400 });
+    text('', 18, 0.6, 64, 3, 2.8, '#1f2a44', { schoolName: true, weight: 900, align: 'center' });
+    return { topic, els };
+  });
+  const cache = {};
+  LIBRARY.labels.speak = 'Learn to speak the language';
+  for (let g = 1; g <= 5; g++) {
+    const group = 'grade' + g, key = FOR_GRADE[g];
+    cache[key] = cache[key] || build(SETS[key]);
+    cache[key].forEach((c, i) => LIBRARY.posters.push({ id: group + '-speak-' + i, group, category: 'speak', title: c.topic + ' · sentences', els: c.els.map(e => ({ ...e })) }));
+    const entry = LIBRARY.groups.find(x => x.id === group);
+    const mine = LIBRARY.posters.filter(p => p.group === group);
+    entry.label = 'Grade ' + g + ' (' + new Set(mine.map(p => p.category)).size + ' categories, ' + mine.length + ' templates)';
+  }
+})();
+
 // the folder names were listed before all the templates were added, so refresh their counts
 [...$('#lib-group').options].forEach(o => { const g = LIBRARY.groups.find(x => x.id === o.value); if (g) o.textContent = g.label; });
 syncTheme();
@@ -6051,6 +6454,21 @@ loadWeather();
 $('#g-city').addEventListener('change', loadWeather);
 buildGrade(1);
 document.querySelectorAll('#grades button')[0].classList.add('on');
+// SAMMY's buttons: one even block of ten above the chat, and Send with Clear workspace below
+{
+  const all = [...chatBody.querySelectorAll('button, label.btn')];
+  const find = text => all.find(b => b.textContent.toLowerCase().includes(text));
+  const grid = find('make editable').parentNode, clear = find('clean workspace');
+  const pair = document.createElement('div'); pair.className = 'dock-pair';
+  const oldRows = [$('#send').parentNode, $('#mic').parentNode];
+  grid.append(find('upload file'), find('read poster'), $('#mic'), $('#hands'));
+  find('read poster').firstChild.textContent = 'Read poster';
+  $('#mic').textContent = '🎙 Speak';
+  clear.textContent = 'Clear workspace';
+  pair.append($('#send'), clear);
+  $('#ask').after(pair);
+  oldRows.forEach(r => r.classList.add('dock-empty'));
+}
 </script>
 </body>
 </html>
